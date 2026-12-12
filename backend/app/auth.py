@@ -13,8 +13,8 @@ def hash_token(token: str) -> str:
 
 def require_admin(authorization: str | None = Header(default=None)):
     expected = settings.admin_token
-    if not expected:
-        raise HTTPException(status_code=503, detail="Admin authentication is not configured")
+    if not expected or expected == "replace-with-a-long-random-secret":
+        raise HTTPException(status_code=503, detail="Admin authentication is not configured with a real secret")
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing admin bearer token")
     supplied = authorization[7:].strip()
