@@ -68,6 +68,14 @@ def test_device_lifecycle_and_zip_install_queue():
                 files={"file": ("broken.zip", malformed_manifest.getvalue(), "application/zip")})
             assert malformed.status_code == 400
             assert "valid XML" in malformed.json()["detail"]
+            wrong_root_archive = io.BytesIO()
+            with zipfile.ZipFile(wrong_root_archive, "w") as z:
+                z.writestr("plugin.video.wrong/addon.xml",
+                           '<manifest id="plugin.video.wrong"/>')
+            wrong_root = client.post("/api/v1/admin/packages", headers=headers,
+                files={"file": ("wrong-root.zip", wrong_root_archive.getvalue(), "application/zip")})
+            assert wrong_root.status_code == 400
+            assert "root element" in wrong_root.json()["detail"]
             upload = client.post("/api/v1/admin/packages", headers=headers,
                 files={"file": ("demo.zip", archive.getvalue(), "application/zip")})
             assert upload.status_code == 200
