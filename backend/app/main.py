@@ -173,7 +173,7 @@ def enqueue_command(device_id: str, body: CommandCreate):
             raise HTTPException(status_code=422, detail="A valid add-on ID is required")
     if body.command in {"add_source", "remove_source"}:
         media, name = body.payload.get("media", "video"), body.payload.get("name", "")
-        if media not in {"video", "music", "pictures", "programs", "files"}:
+        if not isinstance(media, str) or media not in {"video", "music", "pictures", "programs", "files"}:
             raise HTTPException(status_code=422, detail="Invalid media type")
         if not isinstance(name, str) or not name.strip() or len(name) > 80:
             raise HTTPException(status_code=422, detail="Source name must contain 1-80 characters")
