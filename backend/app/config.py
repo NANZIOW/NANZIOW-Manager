@@ -2,6 +2,15 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+
+def _poll_interval(value=None):
+    raw = os.getenv("NANZIOW_POLL_INTERVAL", "30") if value is None else value
+    try:
+        parsed = int(raw)
+    except (TypeError, ValueError):
+        return 30
+    return max(10, parsed)
+
 from dotenv import load_dotenv
 
 # Load the project-root .env for local Python runs; real environment variables win.
@@ -16,7 +25,7 @@ class Settings:
     cors_origins: tuple[str, ...] = tuple(
         x.strip() for x in os.getenv("NANZIOW_CORS_ORIGINS", "").split(",") if x.strip()
     )
-    poll_interval: int = max(10, int(os.getenv("NANZIOW_POLL_INTERVAL", "30")))
+    poll_interval: int = _poll_interval()
     package_directory: str = os.getenv("NANZIOW_PACKAGE_DIR", "packages")
 
 
