@@ -1,6 +1,7 @@
 import hashlib
 import io
 import json
+import os
 import sqlite3
 import uuid
 import zipfile
@@ -10,6 +11,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 from .auth import hash_token, new_device_token, require_admin, require_device
 from .config import settings
 from .db import connect, init_db, transaction
@@ -201,3 +203,14 @@ def list_commands():
         rows = db.execute("""SELECT id,device_id,command,status,created_at,claimed_at,completed_at,result,error
           FROM commands ORDER BY created_at DESC LIMIT 100""").fetchall()
     return [dict(row) for row in rows]
+
+# Serve the dashboard from the same origin when its static files are present.
+if os.getenv("NANZIOW_DASHBOARD_DIR"):
+    dashboard_dir = Path(os.environ["NANZIOW_DASHBOARD_DIR"])
+else:
+    candidates = [Path(__file__).resolve().parents[2] / "dashboard",
+                  Path(__file__).resolve().parents[1] / "dashboard",
+                  Path("../dashboard")]
+    dashboard_dir = next((p for p in candidates if p.is_dir()), candidates[0])
+if dashboard_dir.is_dir():
+    app.mount("/", StaticFiles(directory=str(dashboard_dir), html=True), name="dashboard")

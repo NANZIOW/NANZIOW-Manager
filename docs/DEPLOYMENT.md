@@ -2,21 +2,26 @@
 
 ## Local development
 
-Run the API from `backend/` with Uvicorn. Serve `dashboard/index.html` from the same origin as the API, or configure `window.NANZIOW_API` before the dashboard script to point to the API origin. If origins differ, set `NANZIOW_CORS_ORIGINS` to the exact dashboard origin.
+From the repository root, start the API with `cd backend`, install `requirements.txt` and run Uvicorn. The dashboard is served at the same origin when `../dashboard` exists. Set `NANZIOW_DASHBOARD_DIR` to another dashboard directory if needed.
+
+## Docker Compose
+
+Create a `.env` file in the repository root containing a long random `NANZIOW_ADMIN_TOKEN`, then run:
+```bash
+docker compose up --build -d
+```
+Open `http://localhost:8000`. The dashboard and API share the same origin. Docker Compose stores the SQLite database and uploaded ZIPs in the persistent `nanziow-data` volume. For remote use, put the service behind HTTPS; do not expose plain HTTP directly to the Internet.
 
 ## Environment
 
-- `NANZIOW_ADMIN_TOKEN`: required secret for admin endpoints. Generate a long random value.
+- `NANZIOW_ADMIN_TOKEN`: required secret for admin endpoints.
 - `NANZIOW_DATABASE`: SQLite file path; defaults to `nanziow.sqlite3`.
 - `NANZIOW_CORS_ORIGINS`: comma-separated exact dashboard origins. Leave empty for same-origin use.
 - `NANZIOW_POLL_INTERVAL`: heartbeat response hint; defaults to 30 seconds.
 - `NANZIOW_PACKAGE_DIR`: directory for uploaded ZIP packages; defaults to `packages`.
+- `NANZIOW_DASHBOARD_DIR`: dashboard static files directory; defaults to `../dashboard`.
 
-## Docker
-
-Build from the repository root with `docker build -f backend/Dockerfile -t nanziow-manager ./backend`. Mount persistent volumes for both the SQLite database and uploaded package directory. Set `NANZIOW_DATABASE`, `NANZIOW_PACKAGE_DIR` and `NANZIOW_ADMIN_TOKEN`. Put the service behind a TLS reverse proxy before remote access.
-
-## Remote access
+## Remote access and persistence
 
 Use HTTPS and a stable hostname. Do not forward Kodi JSON-RPC or web-server ports from the router. Devices initiate outbound HTTPS requests to the backend. Free hosting may sleep, throttle requests or delete inactive resources; it is not guaranteed to be always online. SQLite and package files must be on persistent storage or registrations/uploads may disappear after a restart or redeploy.
 

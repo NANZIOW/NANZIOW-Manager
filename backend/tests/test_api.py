@@ -20,6 +20,7 @@ def test_device_lifecycle_and_zip_install_queue():
         from app.main import app
         with TestClient(app) as client:
             assert client.get("/health").status_code == 200
+            assert client.get("/").status_code == 200
             headers = {"Authorization": "Bearer test-admin-token"}
             created = client.post("/api/v1/admin/devices", json={"name": "Living Room"},
                                   headers=headers)

@@ -1,0 +1,17 @@
+services:
+  nanziow-manager:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      NANZIOW_ADMIN_TOKEN: ${NANZIOW_ADMIN_TOKEN:?Set NANZIOW_ADMIN_TOKEN in .env}
+      NANZIOW_DATABASE: /data/nanziow.sqlite3
+      NANZIOW_PACKAGE_DIR: /data/packages
+      NANZIOW_DASHBOARD_DIR: /app/dashboard
+    volumes:
+      - nanziow-data:/data
+volumes:
+  nanziow-data:
