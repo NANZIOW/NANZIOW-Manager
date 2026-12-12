@@ -1,0 +1,24 @@
+[Unit]
+Description=NANZIOW Manager API and dashboard
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=nanziow
+Group=nanziow
+WorkingDirectory=/opt/nanziow-manager/backend
+EnvironmentFile=/etc/nanziow-manager.env
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStart=/opt/nanziow-manager/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1
+Restart=on-failure
+RestartSec=5
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/nanziow-manager
+
+[Install]
+WantedBy=multi-user.target
