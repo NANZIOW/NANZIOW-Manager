@@ -27,6 +27,7 @@ def test_device_lifecycle_and_zip_install_queue():
                               headers={"Authorization": "test-admin-token"}).status_code == 401
             assert client.get("/api/v1/admin/devices",
                               headers={"Authorization": "Bearer wrong-token"}).status_code == 401
+            assert client.post("/api/v1/admin/devices", json={"name": "   "}, headers=headers).status_code == 422
             created = client.post("/api/v1/admin/devices", json={"name": "Living Room"},
                                   headers=headers)
             assert created.status_code == 200
@@ -35,6 +36,10 @@ def test_device_lifecycle_and_zip_install_queue():
             beat = client.post("/api/v1/agent/heartbeat", json={"platform": "test"},
                                headers=device_headers)
             assert beat.status_code == 200
+            invalid_source = client.post(f"/api/v1/admin/devices/{device['id']}/commands",
+                json={"command": "add_source", "payload": {"media": ["video"], "name": "Test", "path": "/tmp"}},
+                headers=headers)
+            assert invalid_source.status_code == 422
             queued = client.post(f"/api/v1/admin/devices/{device['id']}/commands",
                                   json={"command": "ping"}, headers=headers)
             assert queued.status_code == 200
@@ -63,3 +68,5 @@ def test_device_lifecycle_and_zip_install_queue():
                                   headers=device_headers)
             assert download.status_code == 200
             assert download.content.startswith(b"PK")
+            assert client.delete(f"/api/v1/admin/devices/{device['id']}", headers=headers).status_code == 204
+            assert client.post("/api/v1/agent/heartbeat", json={}, headers=device_headers).status_code == 401
