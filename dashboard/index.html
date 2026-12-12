@@ -1,41 +1,31 @@
 <!doctype html>
-<html lang="it">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NANZIOW Manager</title>
 <style>
-:root{color-scheme:dark;font:16px system-ui;background:#10141c;color:#edf2f7}
-body{max-width:1000px;margin:32px auto;padding:0 18px}h1{margin-bottom:4px}
-small,.muted{color:#aab6c5}.panel{background:#1b2330;border:1px solid #344155;border-radius:12px;padding:18px;margin:18px 0}
-input,button{font:inherit;border-radius:8px;padding:10px;border:1px solid #506078;background:#111923;color:inherit}
-input{max-width:100%;box-sizing:border-box}button{cursor:pointer;background:#245b91;border:0;margin:3px}
-button.danger{background:#8c3434}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.device{border-top:1px solid #344155;padding:14px 0}.status{color:#8ed6a8}.error{color:#ff9d9d}
-pre{white-space:pre-wrap;overflow-wrap:anywhere}
-</style></head>
-<body>
-<h1>NANZIOW Manager</h1><small>Console di gestione Kodi · MVP 0.2.0</small>
-<section class="panel">
-<h2>Accesso amministratore</h2>
-<div class="row"><input id="token" type="password" placeholder="Admin token" autocomplete="off"><button id="save">Collega</button></div>
-<p class="muted">Il token resta in memoria solo in questa scheda del browser.</p><p id="message"></p>
-</section>
-<section class="panel">
-<h2>Registra dispositivo</h2>
-<div class="row"><input id="deviceName" placeholder="Es. Soggiorno" maxlength="80"><button id="create">Crea dispositivo</button></div>
-<pre id="newDevice"></pre>
-</section>
-<section class="panel"><div class="row"><h2>Dispositivi</h2><button id="refresh">Aggiorna</button></div><div id="devices" class="muted">Collega il token per visualizzare i dispositivi.</div></section>
+:root{color-scheme:dark;font:16px system-ui;background:#10141c;color:#edf2f7}body{max-width:1100px;margin:28px auto;padding:0 16px}
+small,.muted{color:#aab6c5}.panel,.device{background:#1b2330;border:1px solid #344155;border-radius:12px;padding:16px;margin:14px 0}
+input,select,button{font:inherit;border-radius:8px;padding:9px;border:1px solid #506078;background:#111923;color:inherit;max-width:100%}
+button{cursor:pointer;background:#245b91;border:0;margin:3px}.danger{background:#8c3434}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.device{margin:12px 0}.tools{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.status{color:#8ed6a8}.error{color:#ff9d9d}
+pre{white-space:pre-wrap;overflow-wrap:anywhere}.sourceform{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+</style></head><body>
+<h1>NANZIOW Manager</h1><small>Console di gestione remota Kodi · MVP 0.3.0</small>
+<section class="panel"><h2>Accesso amministratore</h2><div class="row"><input id="token" type="password" placeholder="Admin token" autocomplete="off"><button id="connect">Collega</button></div><p class="muted">Il token resta in memoria solo in questa scheda del browser.</p><p id="message"></p></section>
+<section class="panel"><h2>Registra dispositivo</h2><div class="row"><input id="deviceName" placeholder="Es. TV soggiorno" maxlength="80"><button id="create">Crea dispositivo</button></div><pre id="newDevice"></pre></section>
+<section class="panel"><div class="row"><h2>Dispositivi</h2><button id="refresh">Aggiorna elenco</button></div><div id="devices" class="muted">Collega il token per iniziare.</div></section>
 <section class="panel"><h2>Ultimi comandi</h2><pre id="commands" class="muted">Nessun dato.</pre></section>
 <script>
-let adminToken="";
-const $=id=>document.getElementById(id);
+let adminToken="";const $=id=>document.getElementById(id);
 async function api(path,options={}){const r=await fetch((window.NANZIOW_API||"")+path,{...options,headers:{"Content-Type":"application/json","Authorization":"Bearer "+adminToken,...(options.headers||{})}});const data=await r.json().catch(()=>({detail:r.statusText}));if(!r.ok)throw Error(data.detail||"Errore API");return data}
-function message(text,error=false){$("message").textContent=text;$("message").className=error?"error":"status"}
-async function refresh(){try{const [devices,commands]=await Promise.all([api("/api/v1/admin/devices"),api("/api/v1/admin/commands")]);$("devices").replaceChildren();if(!devices.length)$("devices").textContent="Nessun dispositivo registrato.";for(const d of devices){const el=document.createElement("div");el.className="device";const title=document.createElement("strong");title.textContent=d.name+" · "+d.agent_status;const meta=document.createElement("p");meta.className="muted";meta.textContent="ID: "+d.id+" · Ultimo contatto: "+(d.last_seen||"mai")+" · Kodi: "+(d.kodi_version||"—");el.append(title,meta);for(const [cmd,label] of [["ping","Ping"],["list_addons","Lista add-on"]]){const b=document.createElement("button");b.textContent=label;b.onclick=()=>send(d.id,cmd,{});el.append(b)}const addon=document.createElement("input");addon.placeholder="ID add-on Kodi (es. plugin.video...)";addon.maxLength=180;for(const [cmd,label] of [["enable_addon","Attiva add-on"],["disable_addon","Disattiva add-on"]]){const b=document.createElement("button");b.textContent=label;b.onclick=()=>send(d.id,cmd,{addonid:addon.value});el.append(b)}const n=document.createElement("input");n.placeholder="Messaggio Kodi";n.maxLength=180;const notify=document.createElement("button");notify.textContent="Notifica";notify.onclick=()=>send(d.id,"notify",{message:n.value});el.append(n,notify);const revoke=document.createElement("button");revoke.textContent="Revoca dispositivo";revoke.className="danger";revoke.onclick=()=>revokeDevice(d.id,d.name);el.append(revoke);$("devices").append(el)}$("commands").textContent=commands.length?commands.map(c=>c.created_at+" · "+c.command+" · "+c.status+(c.error?" · "+c.error:"")+(c.result?" · "+JSON.stringify(c.result):"")).join("\n"):"Nessun comando."}catch(e){message(e.message,true)}}
-async function send(id,command,payload){try{await api("/api/v1/admin/devices/"+id+"/commands",{method:"POST",body:JSON.stringify({command,payload})});message("Comando accodato.");await refresh()}catch(e){message(e.message,true)}}
-async function revokeDevice(id,name){if(!confirm("Revocare "+name+"? Il dispositivo perderà subito l'accesso."))return;try{await api("/api/v1/admin/devices/"+id,{method:"DELETE"});message("Dispositivo revocato.");await refresh()}catch(e){message(e.message,true)}}
-$("save").onclick=async()=>{adminToken=$("token").value.trim();try{await refresh();message("Connessione riuscita.")}catch(e){message(e.message,true)}};
+function msg(t,bad=false){$("message").textContent=t;$("message").className=bad?"error":"status"}
+async function send(id,command,payload={}){try{await api("/api/v1/admin/devices/"+id+"/commands",{method:"POST",body:JSON.stringify({command,payload})});msg("Comando "+command+" accodato.");await refresh()}catch(e){msg(e.message,true)}}
+async function revoke(id,name){if(!confirm("Revocare l'accesso di "+name+"?"))return;try{await api("/api/v1/admin/devices/"+id,{method:"DELETE"});msg("Dispositivo revocato.");await refresh()}catch(e){msg(e.message,true)}}
+function button(parent,label,fn,cls=""){const b=document.createElement("button");b.textContent=label;if(cls)b.className=cls;b.onclick=fn;parent.append(b)}
+async function refresh(){try{const [devices,commands]=await Promise.all([api("/api/v1/admin/devices"),api("/api/v1/admin/commands")]);$("devices").replaceChildren();if(!devices.length)$("devices").textContent="Nessun dispositivo registrato.";for(const d of devices){const el=document.createElement("div");el.className="device";const h=document.createElement("strong");h.textContent=d.name+" · "+d.agent_status;const meta=document.createElement("p");meta.className="muted";meta.textContent="Kodi "+(d.kodi_version||"—")+" · Ultimo contatto: "+(d.last_seen||"mai");el.append(h,meta);const tools=document.createElement("div");tools.className="tools";
+button(tools,"Ping",()=>send(d.id,"ping"));button(tools,"Elenca add-on",()=>send(d.id,"list_addons"));button(tools,"Sorgenti Kodi",()=>send(d.id,"list_sources"));button(tools,"Repository",()=>send(d.id,"list_repositories"));button(tools,"Aggiorna repository",()=>send(d.id,"refresh_repositories"));button(tools,"Revoca",()=>revoke(d.id,d.name),"danger");el.append(tools);
+const form=document.createElement("div");form.className="sourceform";const media=document.createElement("select");for(const v of ["video","music","pictures","programs","files"]){const o=document.createElement("option");o.value=v;o.textContent=v;media.append(o)}const name=document.createElement("input");name.placeholder="Nome sorgente";name.maxLength=80;const path=document.createElement("input");path.placeholder="Percorso (es. smb://server/cartella)";path.maxLength=500;path.style.flex="1";button(form,"Aggiungi sorgente",()=>send(d.id,"add_source",{media:media.value,name:name.value,path:path.value}));const delName=document.createElement("input");delName.placeholder="Nome sorgente da rimuovere";delName.maxLength=80;button(form,"Rimuovi sorgente",()=>{if(confirm("Rimuovere la sorgente "+delName.value+"?"))send(d.id,"remove_source",{media:media.value,name:delName.value})},"danger");form.prepend(media,name,path,delName);el.append(form);$("devices").append(el)}
+$("commands").textContent=commands.length?commands.map(c=>c.created_at+" · "+c.command+" · "+c.status+(c.error?" · "+c.error:"")+(c.result?"\n"+JSON.stringify(c.result,null,2):"")).join("\n\n"):"Nessun comando."; }catch(e){msg(e.message,true)}}
+$("connect").onclick=async()=>{adminToken=$("token").value.trim();try{await refresh();msg("Collegamento completato.")}catch(e){msg(e.message,true)}};
 $("refresh").onclick=refresh;
-$("create").onclick=async()=>{try{const d=await api("/api/v1/admin/devices",{method:"POST",body:JSON.stringify({name:$("deviceName").value})});$("newDevice").textContent="ID: "+d.id+"\nToken dispositivo (copialo ora, non sarà mostrato di nuovo):\n"+d.device_token;message("Dispositivo creato.");await refresh()}catch(e){message(e.message,true)}};
+$("create").onclick=async()=>{try{const d=await api("/api/v1/admin/devices",{method:"POST",body:JSON.stringify({name:$("deviceName").value})});$("newDevice").textContent="ID: "+d.id+"\nTOKEN DISPOSITIVO — COPIALO ORA, NON VERRA' MOSTRATO DI NUOVO:\n"+d.device_token;msg("Dispositivo creato.");await refresh()}catch(e){msg(e.message,true)}};
 </script></body></html>

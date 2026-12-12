@@ -1,16 +1,18 @@
-# Kodi Python 3 service add-on. Uses only Kodi modules and Python standard library.
+# Kodi Python 3 service add-on. All management requests are authenticated outbound HTTPS.
 import json
 import platform
-import urllib.error
 import urllib.request
+import xml.etree.ElementTree as ET
 
 import xbmc
 import xbmcaddon
 import xbmcgui
+import xbmcvfs
 
 ADDON = xbmcaddon.Addon()
 VERSION = ADDON.getAddonInfo("version")
 USER_AGENT = "NANZIOW-Kodi-Agent/" + VERSION
+MEDIA_TYPES = {"video", "music", "pictures", "programs", "files"}
 
 def request(url, token, method="GET", body=None, timeout=12):
     data = None if body is None else json.dumps(body).encode("utf-8")
@@ -25,14 +27,74 @@ def request(url, token, method="GET", body=None, timeout=12):
 
 def rpc(method, params=None):
     payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
-    req = urllib.request.Request("http://127.0.0.1:8080/jsonrpc",
-        data=json.dumps(payload).encode("utf-8"),
-        headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=5) as response:
-        result = json.loads(response.read().decode("utf-8"))
+    raw = xbmc.executeJSONRPC(json.dumps(payload))
+    result = json.loads(raw)
     if "error" in result:
         raise RuntimeError(result["error"].get("message", "Kodi JSON-RPC error"))
-    return result
+    return result.get("result", {})
+
+def source_file():
+    return xbmcvfs.translatePath("special://userdata/sources.xml")
+
+def read_sources():
+    path = source_file()
+    if not xbmcvfs.exists(path):
+        return ET.Element("sources"), []
+    try:
+        root = ET.parse(path).getroot()
+    except (ET.ParseError, OSError):
+        raise RuntimeError("Kodi sources.xml is unreadable; no changes were made")
+    items = []
+    for media in root:
+        if media.tag not in MEDIA_TYPES:
+            continue
+        for source in media.findall("source"):
+            items.append({"media": media.tag, "name": source.findtext("name", default=""),
+                          "paths": [p.text or "" for p in source.findall("path")]})
+    return root, items
+
+def write_sources(root):
+    path = source_file()
+    backup = path + ".nanz iow.bak".replace(" ", "")
+    if xbmcvfs.exists(path) and not xbmcvfs.exists(backup):
+        if not xbmcvfs.copy(path, backup):
+            raise RuntimeError("Could not create sources.xml backup")
+    data = ET.tostring(root, encoding="utf-8", xml_declaration=True).decode("utf-8")
+    handle = xbmcvfs.File(path, "w")
+    try:
+        handle.write(data)
+    finally:
+        handle.close()
+
+def manage_source(action, payload):
+    media, name = payload.get("media", "video"), payload.get("name", "")
+    if media not in MEDIA_TYPES:
+        raise ValueError("Unsupported media type")
+    if not isinstance(name, str) or not name.strip() or len(name) > 80:
+        raise ValueError("Source name must contain 1-80 characters")
+    root, _ = read_sources()
+    section = root.find(media)
+    if section is None:
+        section = ET.SubElement(root, media)
+    matches = [s for s in section.findall("source") if s.findtext("name", "") == name]
+    if action == "remove_source":
+        if not matches:
+            raise ValueError("Source not found")
+        for source in matches:
+            section.remove(source)
+        write_sources(root)
+        return {"removed": name, "media": media}
+    location = payload.get("path", "")
+    if not isinstance(location, str) or not location.strip() or len(location) > 500:
+        raise ValueError("Source path must contain 1-500 characters")
+    if matches:
+        raise ValueError("A source with this name already exists in this media section")
+    source = ET.SubElement(section, "source")
+    ET.SubElement(source, "name").text = name.strip()
+    ET.SubElement(source, "path").text = location.strip()
+    ET.SubElement(source, "allowsharing").text = "true"
+    write_sources(root)
+    return {"added": name.strip(), "media": media, "path": location.strip()}
 
 def execute(command):
     name, payload = command.get("name"), command.get("payload") or {}
@@ -40,7 +102,20 @@ def execute(command):
         return {"pong": True}
     if name == "list_addons":
         result = rpc("Addons.GetAddons", {"type": "unknown", "properties": ["name", "enabled"]})
-        return {"addons": result.get("result", {}).get("addons", [])}
+        return {"addons": result.get("addons", [])}
+    if name == "list_repositories":
+        result = rpc("Addons.GetAddons", {"type": "unknown", "properties": ["name", "enabled", "version"]})
+        repos = [a for a in result.get("addons", []) if "repository" in a.get("addonid", "").lower()]
+        return {"repositories": repos}
+    if name == "list_sources":
+        _, items = read_sources()
+        return {"sources": items}
+    if name in ("add_source", "remove_source"):
+        return manage_source(name, payload)
+    if name == "refresh_repositories":
+        xbmc.executebuiltin("UpdateLocalAddons")
+        xbmc.executebuiltin("UpdateAddonRepos")
+        return {"started": True, "message": "Kodi repository refresh requested"}
     if name in ("enable_addon", "disable_addon"):
         addon_id = payload.get("addonid", "")
         if not isinstance(addon_id, str) or not addon_id or len(addon_id) > 180 or any(c.isspace() for c in addon_id):
@@ -85,7 +160,7 @@ def main():
                     body = {"status": "failed", "error": str(exc)[:300], "result": {}}
                 request(api_url + "/api/v1/agent/commands/" + item["id"] + "/result",
                         token, "POST", body)
-        except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        except Exception as exc:
             xbmc.log("NANZIOW agent error: " + str(exc), xbmc.LOGWARNING)
         if monitor.waitForAbort(interval):
             break
