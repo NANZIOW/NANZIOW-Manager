@@ -1,0 +1,6 @@
+# Replace manager.example.com with a DNS name you control.
+# Caddy obtains and renews the HTTPS certificate automatically.
+manager.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:8000
+}
