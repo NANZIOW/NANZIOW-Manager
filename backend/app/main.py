@@ -97,7 +97,11 @@ async def upload_package(file: UploadFile = File(...)):
                 raise HTTPException(status_code=400, detail="ZIP must contain exactly one top-level add-on folder with addon.xml")
             manifest_path = manifests[0].filename
             addon_folder = PurePosixPath(manifest_path).parts[0]
+            if manifests[0].flag_bits & 0x1:
+                raise HTTPException(status_code=400, detail="Encrypted add-on manifests are not supported")
             root = ET.fromstring(archive.read(manifest_path))
+            if root.tag != "addon":
+                raise HTTPException(status_code=400, detail="addon.xml root element must be <addon>")
             addon_id = root.attrib.get("id", "")
             if not addon_id or addon_id != addon_folder or len(addon_id) > 180:
                 raise HTTPException(status_code=400, detail="Add-on ID must match the ZIP's top-level folder")
