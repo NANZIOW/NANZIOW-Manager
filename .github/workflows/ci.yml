@@ -27,6 +27,7 @@ jobs:
           python-version: "3.12"
       - run: python -m py_compile kodi_addon/service.py
       - run: python tools/package_kodi.py
+      - run: python tools/verify_kodi_package.py
       - uses: actions/upload-artifact@v4
         with:
           name: kodi-addon-zip
