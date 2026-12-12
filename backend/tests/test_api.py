@@ -130,5 +130,20 @@ def test_device_lifecycle_and_zip_install_queue():
             assert expired["status"] == "failed"
             assert "stopped responding" in expired["error"]
 
+            # Hardening: security headers, non-ASCII credentials, package listing/removal.
+            index = client.get("/")
+            assert index.headers["x-content-type-options"] == "nosniff"
+            assert "script-src 'self'" in index.headers["content-security-policy"]
+            assert client.get("/api/v1/admin/devices",
+                              headers={"Authorization": "Bearer p\u00e4ss".encode("utf-8")}).status_code == 401
+            assert client.get("/docs").status_code in (404, 405)
+            assert client.get("/api/v1/admin/packages").status_code == 401
+            listed = client.get("/api/v1/admin/packages", headers=headers).json()
+            assert [p["id"] for p in listed] == [package["package_id"]]
+            assert client.delete(f"/api/v1/admin/packages/{package['package_id']}", headers=headers).status_code == 204
+            assert client.delete(f"/api/v1/admin/packages/{package['package_id']}", headers=headers).status_code == 404
+            assert client.get(f"/api/v1/agent/packages/{package['package_id']}", headers=device_headers).status_code == 404
+            assert client.get("/api/v1/admin/packages", headers=headers).json() == []
+
             assert client.delete(f"/api/v1/admin/devices/{device['id']}", headers=headers).status_code == 204
             assert client.post("/api/v1/agent/heartbeat", json={}, headers=device_headers).status_code == 401

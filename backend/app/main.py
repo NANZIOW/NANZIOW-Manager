@@ -6,31 +6,63 @@ import sqlite3
 import uuid
 import zipfile
 import xml.etree.ElementTree as ET
+from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 from datetime import datetime, timezone, timedelta
-from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from . import __version__
 from .auth import hash_token, new_device_token, require_admin, require_device
 from .config import settings
-from .db import connect, init_db, transaction
+from .db import connect, init_db, prune_old_commands, transaction
 from .schemas import DeviceCreate, Heartbeat, CommandCreate, CommandResult
-
-app = FastAPI(title="NANZIOW Manager API", version="0.4.0")
-if settings.cors_origins:
-    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 def now():
     return datetime.now(timezone.utc).isoformat()
 
-@app.on_event("startup")
-def startup():
-    database_parent = Path(settings.database_path).parent
-    database_parent.mkdir(parents=True, exist_ok=True)
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    Path(settings.database_path).parent.mkdir(parents=True, exist_ok=True)
     Path(settings.package_directory).mkdir(parents=True, exist_ok=True)
     init_db()
+    prune_old_commands(settings.command_retention_days)
+    yield
+
+
+# The interactive API docs load third-party scripts (blocked by our CSP) and expose the API
+# surface without authentication, so they are opt-in: set NANZIOW_ENABLE_DOCS=1 for local use.
+_docs = os.getenv("NANZIOW_ENABLE_DOCS", "").lower() in {"1", "true", "yes"}
+app = FastAPI(title="NANZIOW Manager API", version=__version__, lifespan=lifespan,
+              docs_url="/docs" if _docs else None, redoc_url=None,
+              openapi_url="/openapi.json" if _docs else None)
+if settings.cors_origins:
+    app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
+                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
+
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Cross-Origin-Opener-Policy": "same-origin",
+    "Content-Security-Policy": ("default-src 'self'; script-src 'self'; style-src 'self'; "
+                                "img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+                                "form-action 'self'; frame-ancestors 'none'"),
+}
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    for key, value in SECURITY_HEADERS.items():
+        if key == "Content-Security-Policy" and request.url.path == "/docs":
+            continue  # Swagger UI needs its CDN assets; only reachable with NANZIOW_ENABLE_DOCS=1
+        response.headers.setdefault(key, value)
+    if request.url.path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-store")
+    return response
 
 @app.get("/health")
 def health():
@@ -123,6 +155,26 @@ async def upload_package(file: UploadFile = File(...)):
         db.commit()
     return {"package_id": package_id, "addon_id": addon_id, "filename": filename,
             "sha256": digest, "size": len(data), "confirmation_required_on_kodi": True}
+
+@app.get("/api/v1/admin/packages", dependencies=[Depends(require_admin)])
+def list_packages():
+    with connect() as db:
+        rows = db.execute("""SELECT id,addon_id,filename,sha256,created_at FROM packages
+          ORDER BY created_at DESC LIMIT 200""").fetchall()
+    return [dict(row) for row in rows]
+
+@app.delete("/api/v1/admin/packages/{package_id}", status_code=204, dependencies=[Depends(require_admin)])
+def delete_package(package_id: str):
+    with connect() as db:
+        row = db.execute("SELECT storage_path FROM packages WHERE id=?", (package_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="Package not found")
+        db.execute("DELETE FROM packages WHERE id=?", (package_id,))
+    try:
+        Path(row["storage_path"]).unlink(missing_ok=True)
+    except OSError:
+        pass
+    return Response(status_code=204)
 
 @app.get("/api/v1/agent/packages/{package_id}")
 def download_package(package_id: str, device_id: str = Depends(require_device)):

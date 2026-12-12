@@ -29,12 +29,15 @@ cd backend
 ```
 The project loads `.env` from the repository root. Existing process environment variables take precedence.
 
-## Optional: Docker
+## Cloud server with HTTPS (Docker, recommended)
 
-Docker Compose is an alternative deployment method:
+On a VM with ports 80/443 open and a DNS A record pointing to it:
 ```bash
-docker compose up --build -d
+git clone https://github.com/NANZIOW/NANZIOW-Manager.git && cd NANZIOW-Manager
+cp .env.example .env   # set NANZIOW_ADMIN_TOKEN (openssl rand -hex 32) and NANZIOW_DOMAIN
+docker compose -f docker-compose.yml -f docker-compose.https.yml up --build -d
 ```
+Caddy obtains the HTTPS certificate automatically; data lives in the `nanziow-data` volume. Without a domain, `docker compose up --build -d` serves `http://localhost:8000` only.
 
 ## Build Kodi ZIP
 
@@ -42,7 +45,7 @@ From repository root:
 ```bash
 python tools/package_kodi.py
 ```
-Output: `dist/service.nanziow.manager-0.3.0.zip`.
+Output: `dist/service.nanziow.manager-<version>.zip` (the version comes from `kodi_addon/addon.xml`). Pushing a tag such as `v0.4.0` publishes the ZIP as a GitHub release automatically.
 
 ## Connect a device
 
@@ -51,6 +54,7 @@ See **[Kodi agent installation and pairing](docs/INSTALL-KODI.md)** for the comp
 
 ## Features
 
+- Dashboard with automatic refresh, ZIP package upload/removal and one-click install on a device.
 - Device status and revocation.
 - Add-on inventory, enable/disable and on-screen notifications.
 - List, add and remove Kodi media sources (a one-time sources.xml backup is kept).
@@ -60,3 +64,7 @@ See **[Kodi agent installation and pairing](docs/INSTALL-KODI.md)** for the comp
 ## Security and deployment
 
 Do not expose Kodi JSON-RPC or port 8080 to the Internet. The agent uses Kodi's local `xbmc.executeJSONRPC` interface and initiates outbound requests to the manager. Use HTTPS for remote access, persistent storage for the database and uploaded packages, and a strong admin token. Free hosting may sleep or impose limits and is not guaranteed to be always online. See `docs/DEPLOYMENT.md`, the optional [Oracle Always Free deployment guide](docs/DEPLOYMENT-ORACLE.md), `docs/SECURITY.md` and `docs/API.md`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

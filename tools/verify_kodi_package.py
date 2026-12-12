@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parents[1]
 ADDON_ID = "service.nanziow.manager"
-VERSION = "0.3.0"
+VERSION = ElementTree.parse(ROOT / "kodi_addon" / "addon.xml").getroot().attrib["version"]
 ARCHIVE = ROOT / "dist" / f"{ADDON_ID}-{VERSION}.zip"
 
 def main():
@@ -19,6 +19,7 @@ def main():
             prefix + "addon.xml",
             prefix + "service.py",
             prefix + "resources/settings.xml",
+            prefix + "resources/language/resource.language.en_gb/strings.po",
         }
         missing = sorted(required - names)
         if missing:

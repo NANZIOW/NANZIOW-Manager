@@ -15,7 +15,9 @@ NANZIOW Manager is currently a single-administrator MVP for managing Kodi device
 
 ## Current boundaries and limitations
 
-- Admin API routes require the configured bearer token. Do not deploy if no admin token is configured.
+- Admin API routes require the configured bearer token (minimum 16 characters). Do not deploy if no admin token is configured.
+- The server sends a strict Content-Security-Policy, `X-Frame-Options: DENY` and `nosniff`; the dashboard therefore uses only external `app.js`/`style.css`.
+- There is no built-in login rate limiting. Use a long random token (`openssl rand -hex 32`) and, for extra protection, restrict `/api/v1/admin` and the dashboard by IP or add rate limiting in the reverse proxy.
 - Device credentials are separate from the administrator credential and can be revoked by deleting the device.
 - The Kodi agent initiates outbound connections to the manager. Do not open inbound router ports on Kodi devices.
 - The Kodi agent rejects manager URLs that do not use HTTPS; do not configure an `http://` API address.
