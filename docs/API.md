@@ -18,6 +18,8 @@ Admin routes require `Authorization: Bearer <NANZIOW_ADMIN_TOKEN>`. Agent routes
 
 Commands: `ping`, `list_addons`, `enable_addon`, `disable_addon`, `notify`, `list_sources`, `add_source`, `remove_source`, `list_repositories`, `refresh_repositories`, `install_zip`.
 
+A command claimed by an agent that remains `running` for more than 10 minutes is marked `failed` the next time that device polls. It is not automatically re-queued, because the operation may already have partially completed on Kodi; check the device before manually retrying it.
+
 ZIP uploads are limited to 50 MB and checked for safe paths, archive size, a single top-level add-on manifest and matching add-on ID. The agent downloads the package over its authenticated connection and invokes Kodi's native `InstallFromZip` dialog. **A person may still need to confirm installation on the TV**; silent installation is not promised.
 
 Source changes edit Kodi's local `special://userdata/sources.xml`. A one-time backup is created before the first edit. Repository refresh uses Kodi built-in update commands and is asynchronous.
