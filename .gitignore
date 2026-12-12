@@ -3,8 +3,12 @@ __pycache__/
 .pytest_cache/
 .venv/
 .env
+.env.*
+!.env.example
 *.sqlite3
+*.db
 .DS_Store
 dist/
 build/
 packages/
+*.log
