@@ -4,27 +4,37 @@ Remote management for Kodi on Android TV, TV boxes and Fire TV.
 
 **MVP 0.4.0:** FastAPI backend, browser dashboard, authenticated Kodi service agent, device inventory, command queue, add-on controls, media-source management, repository inventory/refresh and ZIP upload with guided Kodi installation.
 
-## Quick start with Docker
+## Start without Docker (recommended for a first local test)
 
-Create a `.env` file with a long random admin token:
+Requires Python 3.10+.
+
+1. Download or clone this repository.
+2. Copy `.env.example` to `.env` and replace `NANZIOW_ADMIN_TOKEN` with a long random secret.
+3. On Windows, double-click `run-local.bat`. On macOS/Linux, run `chmod +x run-local.sh && ./run-local.sh` from a terminal.
+4. Open `http://localhost:8000` in your browser.
+
+The scripts create a local Python virtual environment and install dependencies. They do not require Docker. The database and uploaded ZIP packages are stored locally in the backend working directory unless their environment paths are changed. Keep the `.env` file private.
+
+## Manual Python start
+
+From the repository root, create a virtual environment and install dependencies:
 ```bash
-echo "NANZIOW_ADMIN_TOKEN=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')" > .env
-docker compose up --build -d
+python -m venv .venv
+.venv/bin/python -m pip install -r backend/requirements.txt
 ```
-Open `http://localhost:8000`. The dashboard and API are served together. For access outside your local network, put the service behind HTTPS.
-
-## Start backend without Docker
-
-Python 3.10+:
+On Windows, use `.venv\\Scripts\\python.exe` instead of `.venv/bin/python`. Configure `.env`, then:
 ```bash
 cd backend
-python -m venv .venv
-. .venv/bin/activate
-pip install -r requirements.txt
-export NANZIOW_ADMIN_TOKEN="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-uvicorn app.main:app --host 0.0.0.0 --port 8000
+../.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
-The dashboard is served at the same origin when the repository's `dashboard/` folder is present.
+The project loads `.env` from the repository root. Existing process environment variables take precedence.
+
+## Optional: Docker
+
+Docker Compose is an alternative deployment method:
+```bash
+docker compose up --build -d
+```
 
 ## Build Kodi ZIP
 
@@ -35,12 +45,14 @@ python tools/package_kodi.py
 Output: `dist/service.nanziow.manager-0.3.0.zip`.
 
 ## Connect a device
+
 1. Create a device in the dashboard and copy its token (shown once).
 2. Install the agent ZIP in Kodi and open add-on settings.
 3. Set the API URL and device token.
 4. Keep Kodi running; the agent reports status and polls for commands.
 
 ## Features
+
 - Device status and revocation.
 - Add-on inventory, enable/disable and on-screen notifications.
 - List, add and remove Kodi media sources (a one-time sources.xml backup is kept).
@@ -48,4 +60,5 @@ Output: `dist/service.nanziow.manager-0.3.0.zip`.
 - Upload an add-on ZIP from the dashboard and queue installation on a selected device. Kodi's native installation dialog may require confirmation on the TV.
 
 ## Security and deployment
-Do not expose Kodi JSON-RPC or port 8080 to the Internet. The agent uses Kodi's local `xbmc.executeJSONRPC` interface and initiates outbound requests to the manager. Use HTTPS for remote access, a persistent database volume and a persistent package-storage volume (`NANZIOW_PACKAGE_DIR`). Free hosting may sleep or impose limits and is not guaranteed to be always online. See `docs/DEPLOYMENT.md`, `docs/SECURITY.md` and `docs/API.md`.
+
+Do not expose Kodi JSON-RPC or port 8080 to the Internet. The agent uses Kodi's local `xbmc.executeJSONRPC` interface and initiates outbound requests to the manager. Use HTTPS for remote access, persistent storage for the database and uploaded packages, and a strong admin token. Free hosting may sleep or impose limits and is not guaranteed to be always online. See `docs/DEPLOYMENT.md`, `docs/SECURITY.md` and `docs/API.md`.
