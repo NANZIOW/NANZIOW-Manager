@@ -126,8 +126,22 @@ async def upload_package(file: UploadFile = File(...)):
 def download_package(package_id: str, device_id: str = Depends(require_device)):
     with connect() as db:
         row = db.execute("SELECT filename,storage_path FROM packages WHERE id=?", (package_id,)).fetchone()
+        authorized = False
+        if row:
+            running = db.execute("""SELECT payload FROM commands
+              WHERE device_id=? AND command='install_zip' AND status='running'""",
+              (device_id,)).fetchall()
+            for command in running:
+                try:
+                    if json.loads(command["payload"]).get("package_id") == package_id:
+                        authorized = True
+                        break
+                except (TypeError, ValueError):
+                    continue
     if not row or not Path(row["storage_path"]).is_file():
         raise HTTPException(status_code=404, detail="Package not found")
+    if not authorized:
+        raise HTTPException(status_code=403, detail="Package is not assigned to this device")
     return FileResponse(row["storage_path"], media_type="application/zip",
                         filename=Path(row["filename"]).name)
 
