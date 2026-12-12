@@ -104,6 +104,12 @@ def test_device_lifecycle_and_zip_install_queue():
             assert queued_install.status_code == 200
             install = client.get("/api/v1/agent/commands/next", headers=device_headers).json()["command"]
             assert install["name"] == "install_zip"
+            second_device = client.post("/api/v1/admin/devices", json={"name": "Second TV"},
+                                        headers=headers).json()
+            second_headers = {"Authorization": "Bearer " + second_device["device_token"]}
+            forbidden_download = client.get(f"/api/v1/agent/packages/{package['package_id']}",
+                                             headers=second_headers)
+            assert forbidden_download.status_code == 403
             download = client.get(f"/api/v1/agent/packages/{package['package_id']}",
                                   headers=device_headers)
             assert download.status_code == 200
