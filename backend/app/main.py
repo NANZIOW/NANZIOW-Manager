@@ -135,6 +135,12 @@ def heartbeat(body: Heartbeat, device_id: str = Depends(require_device)):
 @app.get("/api/v1/agent/commands/next")
 def claim_command(device_id: str = Depends(require_device)):
     with transaction() as db:
+        # Never replay a command automatically: it may have partially changed Kodi state.
+        stale_before = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
+        db.execute("""UPDATE commands SET status='failed',completed_at=?,
+          error='Agent stopped responding while command was running'
+          WHERE device_id=? AND status='running' AND claimed_at IS NOT NULL AND claimed_at<?""",
+          (now(), device_id, stale_before))
         row = db.execute("""SELECT id,command,payload FROM commands
           WHERE device_id=? AND status='pending' ORDER BY created_at LIMIT 1""", (device_id,)).fetchone()
         if not row:
