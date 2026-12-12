@@ -61,6 +61,13 @@ def test_device_lifecycle_and_zip_install_queue():
             rejected = client.post("/api/v1/admin/packages", headers=headers,
                 files={"file": ("malicious.zip", malicious.getvalue(), "application/zip")})
             assert rejected.status_code == 400
+            malformed_manifest = io.BytesIO()
+            with zipfile.ZipFile(malformed_manifest, "w") as z:
+                z.writestr("plugin.video.broken/addon.xml", "<addon id='plugin.video.broken'>")
+            malformed = client.post("/api/v1/admin/packages", headers=headers,
+                files={"file": ("broken.zip", malformed_manifest.getvalue(), "application/zip")})
+            assert malformed.status_code == 400
+            assert "valid XML" in malformed.json()["detail"]
             upload = client.post("/api/v1/admin/packages", headers=headers,
                 files={"file": ("demo.zip", archive.getvalue(), "application/zip")})
             assert upload.status_code == 200
