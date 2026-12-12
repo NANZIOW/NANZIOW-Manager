@@ -18,6 +18,7 @@ NANZIOW Manager is currently a single-administrator MVP for managing Kodi device
 - Admin API routes require the configured bearer token. Do not deploy if no admin token is configured.
 - Device credentials are separate from the administrator credential and can be revoked by deleting the device.
 - The Kodi agent initiates outbound connections to the manager. Do not open inbound router ports on Kodi devices.
+- The Kodi agent rejects manager URLs that do not use HTTPS; do not configure an `http://` API address.
 - ZIP uploads are inspected and size-limited, but add-on ZIPs contain executable code inside Kodi. Install only packages from sources you trust.
 - Kodi may display its own confirmation dialog when an add-on ZIP installation is requested.
 - The agent can respond only while Kodi and the service add-on are running. Android TV and Fire OS may suspend background services.
