@@ -22,6 +22,11 @@ def test_device_lifecycle_and_zip_install_queue():
             assert client.get("/health").status_code == 200
             assert client.get("/").status_code == 200
             headers = {"Authorization": "Bearer test-admin-token"}
+            from app import auth
+            configured_auth = auth.settings
+            auth.settings = config.Settings(admin_token="replace-with-a-long-random-secret")
+            assert client.get("/api/v1/admin/devices").status_code == 503
+            auth.settings = configured_auth
             assert client.get("/api/v1/admin/devices").status_code == 401
             assert client.get("/api/v1/admin/devices",
                               headers={"Authorization": "test-admin-token"}).status_code == 401
