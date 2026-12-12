@@ -103,6 +103,8 @@ async def upload_package(file: UploadFile = File(...)):
                 raise HTTPException(status_code=400, detail="Add-on ID must match the ZIP's top-level folder")
     except zipfile.BadZipFile:
         raise HTTPException(status_code=400, detail="Invalid ZIP archive")
+    except ET.ParseError:
+        raise HTTPException(status_code=400, detail="Add-on addon.xml is not valid XML")
     package_id = str(uuid.uuid4())
     package_path = Path(settings.package_directory) / (package_id + ".zip")
     package_path.parent.mkdir(parents=True, exist_ok=True)
