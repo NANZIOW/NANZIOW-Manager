@@ -1,12 +1,21 @@
 # Deployment
 
-## Local development
+## Local start without Docker
 
-From the repository root, start the API with `cd backend`, install `requirements.txt` and run Uvicorn. The dashboard is served at the same origin when `../dashboard` exists. Set `NANZIOW_DASHBOARD_DIR` to another dashboard directory if needed.
+Python 3.10+ is required.
 
-## Docker Compose
+1. Copy `.env.example` to `.env` in the repository root.
+2. Set `NANZIOW_ADMIN_TOKEN` to a long, random secret. Never use the example placeholder.
+3. Run `run-local.bat` on Windows, or `chmod +x run-local.sh && ./run-local.sh` on macOS/Linux.
+4. Open `http://localhost:8000`.
 
-Create a `.env` file in the repository root containing a long random `NANZIOW_ADMIN_TOKEN`, then run:
+The scripts create a local `.venv`, install `backend/requirements.txt`, and launch Uvicorn. The backend loads the repository-root `.env` using python-dotenv. Environment variables already set by the operating system take precedence. The dashboard is served at the same origin when the repository's `dashboard/` folder is present.
+
+For a manual start, install `backend/requirements.txt` in a Python virtual environment, change into `backend/`, and run `python -m uvicorn app.main:app --host 0.0.0.0 --port 8000`.
+
+## Optional Docker Compose
+
+Create a root `.env` file containing a long random `NANZIOW_ADMIN_TOKEN`, then run:
 ```bash
 docker compose up --build -d
 ```
