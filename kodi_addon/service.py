@@ -1,7 +1,6 @@
 # Kodi Python 3 service add-on. Uses only Kodi modules and Python standard library.
 import json
 import platform
-import time
 import urllib.error
 import urllib.request
 
@@ -27,10 +26,13 @@ def request(url, token, method="GET", body=None, timeout=12):
 def rpc(method, params=None):
     payload = {"jsonrpc": "2.0", "id": 1, "method": method, "params": params or {}}
     req = urllib.request.Request("http://127.0.0.1:8080/jsonrpc",
-                                 data=json.dumps(payload).encode("utf-8"),
-                                 headers={"Content-Type": "application/json"})
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=5) as response:
-        return json.loads(response.read().decode("utf-8"))
+        result = json.loads(response.read().decode("utf-8"))
+    if "error" in result:
+        raise RuntimeError(result["error"].get("message", "Kodi JSON-RPC error"))
+    return result
 
 def execute(command):
     name, payload = command.get("name"), command.get("payload") or {}
@@ -39,6 +41,13 @@ def execute(command):
     if name == "list_addons":
         result = rpc("Addons.GetAddons", {"type": "unknown", "properties": ["name", "enabled"]})
         return {"addons": result.get("result", {}).get("addons", [])}
+    if name in ("enable_addon", "disable_addon"):
+        addon_id = payload.get("addonid", "")
+        if not isinstance(addon_id, str) or not addon_id or len(addon_id) > 180 or any(c.isspace() for c in addon_id):
+            raise ValueError("Invalid add-on ID")
+        enabled = name == "enable_addon"
+        rpc("Addons.SetAddonEnabled", {"addonid": addon_id, "enabled": enabled})
+        return {"addonid": addon_id, "enabled": enabled}
     if name == "notify":
         message = payload.get("message", "")
         if not isinstance(message, str) or not message or len(message) > 180:
@@ -55,7 +64,7 @@ def main():
         interval = max(10, min(300, int(ADDON.getSetting("poll_interval") or "30")))
     except ValueError:
         interval = 30
-    if not api_url.startswith("https://") and not api_url.startswith("http://"):
+    if not api_url.startswith(("https://", "http://")):
         xbmc.log("NANZIOW: invalid API URL", xbmc.LOGERROR)
         return
     if not token:
@@ -65,8 +74,7 @@ def main():
         try:
             request(api_url + "/api/v1/agent/heartbeat", token, "POST", {
                 "kodi_version": xbmc.getInfoLabel("System.BuildVersion"),
-                "addon_version": VERSION,
-                "platform": platform.platform()
+                "addon_version": VERSION, "platform": platform.platform()
             })
             item = request(api_url + "/api/v1/agent/commands/next", token).get("command")
             if item:
@@ -78,7 +86,7 @@ def main():
                 request(api_url + "/api/v1/agent/commands/" + item["id"] + "/result",
                         token, "POST", body)
         except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-            xbmc.log("NANZIOW agent network/command error: " + str(exc), xbmc.LOGWARNING)
+            xbmc.log("NANZIOW agent error: " + str(exc), xbmc.LOGWARNING)
         if monitor.waitForAbort(interval):
             break
 

@@ -1,18 +1,18 @@
 import json
 import sqlite3
 import uuid
-from datetime import datetime, timezone
-from fastapi import Depends, FastAPI, HTTPException
+from datetime import datetime, timezone, timedelta
+from fastapi import Depends, FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
 from .auth import hash_token, new_device_token, require_admin, require_device
 from .config import settings
 from .db import connect, init_db, transaction
 from .schemas import DeviceCreate, Heartbeat, CommandCreate, CommandResult
 
-app = FastAPI(title="NANZIOW Manager API", version="0.1.0")
+app = FastAPI(title="NANZIOW Manager API", version="0.2.0")
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
-                       allow_methods=["GET", "POST"], allow_headers=["Authorization", "Content-Type"])
+                       allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
 
 def now():
     return datetime.now(timezone.utc).isoformat()
@@ -23,14 +23,24 @@ def startup():
 
 @app.get("/health")
 def health():
-    return {"ok": True, "service": "nanz iow-manager".replace(" ", ""), "version": app.version}
+    return {"ok": True, "service": "nanziow-manager", "version": app.version}
 
 @app.get("/api/v1/admin/devices", dependencies=[Depends(require_admin)])
 def list_devices():
     with connect() as db:
         rows = db.execute("""SELECT id,name,created_at,last_seen,kodi_version,addon_version,
-          platform,agent_status FROM devices ORDER BY created_at DESC""").fetchall()
-    return [dict(row) for row in rows]
+          platform FROM devices ORDER BY created_at DESC""").fetchall()
+    cutoff = datetime.now(timezone.utc) - timedelta(seconds=max(90, settings.poll_interval * 3))
+    result = []
+    for row in rows:
+        item = dict(row)
+        try:
+            seen = datetime.fromisoformat(item["last_seen"]) if item["last_seen"] else None
+            item["agent_status"] = "online" if seen and seen >= cutoff else "offline"
+        except ValueError:
+            item["agent_status"] = "offline"
+        result.append(item)
+    return result
 
 @app.post("/api/v1/admin/devices", dependencies=[Depends(require_admin)])
 def create_device(body: DeviceCreate):
@@ -45,12 +55,20 @@ def create_device(body: DeviceCreate):
     return {"id": device_id, "name": body.name.strip(), "device_token": token,
             "note": "Copy this token now. It cannot be retrieved later."}
 
+@app.delete("/api/v1/admin/devices/{device_id}", status_code=204, dependencies=[Depends(require_admin)])
+def revoke_device(device_id: str):
+    with connect() as db:
+        cur = db.execute("DELETE FROM devices WHERE id=?", (device_id,))
+        db.commit()
+    if cur.rowcount != 1:
+        raise HTTPException(status_code=404, detail="Device not found")
+    return Response(status_code=204)
+
 @app.post("/api/v1/agent/heartbeat")
 def heartbeat(body: Heartbeat, device_id: str = Depends(require_device)):
     with connect() as db:
-        db.execute("""UPDATE devices SET last_seen=?,kodi_version=?,addon_version=?,platform=?,
-          agent_status='online' WHERE id=?""",
-          (now(), body.kodi_version, body.addon_version, body.platform, device_id))
+        db.execute("""UPDATE devices SET last_seen=?,kodi_version=?,addon_version=?,platform=?
+          WHERE id=?""", (now(), body.kodi_version, body.addon_version, body.platform, device_id))
         db.commit()
     return {"ok": True, "poll_interval": settings.poll_interval}
 
@@ -80,13 +98,17 @@ def command_result(command_id: str, body: CommandResult, device_id: str = Depend
 
 @app.post("/api/v1/admin/devices/{device_id}/commands", dependencies=[Depends(require_admin)])
 def enqueue_command(device_id: str, body: CommandCreate):
-    allowed = {"ping", "list_addons", "notify"}
+    allowed = {"ping", "list_addons", "notify", "enable_addon", "disable_addon"}
     if body.command not in allowed:
         raise HTTPException(status_code=422, detail=f"Unsupported command. Allowed: {', '.join(sorted(allowed))}")
     if body.command == "notify":
         message = body.payload.get("message", "")
         if not isinstance(message, str) or not message.strip() or len(message) > 180:
             raise HTTPException(status_code=422, detail="notify requires a message of 1-180 characters")
+    if body.command in {"enable_addon", "disable_addon"}:
+        addon_id = body.payload.get("addonid", "")
+        if not isinstance(addon_id, str) or not addon_id or len(addon_id) > 180 or any(c.isspace() for c in addon_id):
+            raise HTTPException(status_code=422, detail="A valid addonid is required")
     command_id = str(uuid.uuid4())
     with connect() as db:
         if not db.execute("SELECT 1 FROM devices WHERE id=?", (device_id,)).fetchone():
