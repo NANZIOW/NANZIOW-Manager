@@ -27,8 +27,10 @@ def now():
 
 @app.on_event("startup")
 def startup():
-    init_db()
+    database_parent = Path(settings.database_path).parent
+    database_parent.mkdir(parents=True, exist_ok=True)
     Path(settings.package_directory).mkdir(parents=True, exist_ok=True)
+    init_db()
 
 @app.get("/health")
 def health():
