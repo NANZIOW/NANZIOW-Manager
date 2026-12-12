@@ -3,7 +3,7 @@ import secrets
 
 from fastapi import Header, HTTPException
 
-from .config import settings
+from .config import admin_token_problem, settings
 from .db import connect
 
 
@@ -13,12 +13,14 @@ def hash_token(token: str) -> str:
 
 def require_admin(authorization: str | None = Header(default=None)):
     expected = settings.admin_token
-    if not expected or expected == "replace-with-a-long-random-secret":
-        raise HTTPException(status_code=503, detail="Admin authentication is not configured with a real secret")
+    problem = admin_token_problem(expected)
+    if problem:
+        raise HTTPException(status_code=503, detail=problem)
     if not authorization or not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Missing admin bearer token")
     supplied = authorization[7:].strip()
-    if not supplied or not secrets.compare_digest(supplied, expected):
+    # Compare as bytes so non-ASCII input cannot raise TypeError (-> HTTP 500).
+    if not supplied or not secrets.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8")):
         raise HTTPException(status_code=401, detail="Invalid admin token")
 
 

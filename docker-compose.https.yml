@@ -1,0 +1,22 @@
+# One-command HTTPS on a cloud VM (ports 80/443 open, DNS A record already pointing here):
+#   1. In .env set NANZIOW_ADMIN_TOKEN and NANZIOW_DOMAIN=manager.your-domain.example
+#   2. docker compose -f docker-compose.yml -f docker-compose.https.yml up --build -d
+# Caddy obtains and renews the Let's Encrypt certificate automatically.
+services:
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - nanziow-manager
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      NANZIOW_DOMAIN: ${NANZIOW_DOMAIN:?Set NANZIOW_DOMAIN in .env}
+    volumes:
+      - ./deploy/Caddyfile.docker:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+volumes:
+  caddy-data:
+  caddy-config:

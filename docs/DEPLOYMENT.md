@@ -19,14 +19,17 @@ Create a root `.env` file containing a long random `NANZIOW_ADMIN_TOKEN`, then r
 ```bash
 docker compose up --build -d
 ```
-Open `http://localhost:8000`. The dashboard and API share the same origin. Docker Compose stores the SQLite database and uploaded ZIPs in the persistent `nanziow-data` volume. For remote use, put the service behind HTTPS; do not expose plain HTTP directly to the Internet.
+Open `http://localhost:8000`. The dashboard and API share the same origin. For a public server with automatic HTTPS use `docker compose -f docker-compose.yml -f docker-compose.https.yml up --build -d` after setting `NANZIOW_DOMAIN` in `.env`. Docker Compose stores the SQLite database and uploaded ZIPs in the persistent `nanziow-data` volume. For remote use, put the service behind HTTPS; do not expose plain HTTP directly to the Internet.
 
 ## Environment
 
-- `NANZIOW_ADMIN_TOKEN`: required secret for admin endpoints.
+- `NANZIOW_ADMIN_TOKEN`: required secret for admin endpoints (at least 16 characters; the server answers 503 otherwise).
+- `NANZIOW_COMMAND_RETENTION_DAYS`: finished commands older than this are deleted at startup; defaults to 30, `0` keeps everything.
+- `NANZIOW_ENABLE_DOCS`: set to `1` to expose the interactive API docs at `/docs` (off by default).
+- `NANZIOW_DOMAIN`: public hostname, used only by `docker-compose.https.yml`.
 - `NANZIOW_DATABASE`: SQLite file path; defaults to `nanziow.sqlite3`.
 - `NANZIOW_CORS_ORIGINS`: comma-separated exact dashboard origins. Leave empty for same-origin use.
-- `NANZIOW_POLL_INTERVAL`: heartbeat response hint; defaults to 30 seconds.
+- `NANZIOW_POLL_INTERVAL`: polling interval (seconds, minimum 10) that the server tells agents to use; defaults to 30.
 - `NANZIOW_PACKAGE_DIR`: directory for uploaded ZIP packages; defaults to `packages`.
 - `NANZIOW_DASHBOARD_DIR`: dashboard static files directory; defaults to `../dashboard`.
 

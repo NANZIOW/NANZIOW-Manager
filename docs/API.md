@@ -23,3 +23,10 @@ Package downloads are restricted to the device that currently has the matching `
 ZIP uploads are limited to 50 MB and checked for safe paths, archive size, a single top-level add-on manifest and matching add-on ID. The agent downloads the package over its authenticated connection and invokes Kodi's native `InstallFromZip` dialog. **A person may still need to confirm installation on the TV**; silent installation is not promised.
 
 Source changes edit Kodi's local `special://userdata/sources.xml`. A one-time backup is created before the first edit. Repository refresh uses Kodi built-in update commands and is asynchronous.
+
+## Package management (admin)
+
+- `GET /api/v1/admin/packages`: list uploaded add-on ZIPs (`id`, `addon_id`, `filename`, `sha256`, `created_at`).
+- `DELETE /api/v1/admin/packages/{id}`: delete a package and its file (204).
+
+All responses under `/api/` are sent with `Cache-Control: no-store`.

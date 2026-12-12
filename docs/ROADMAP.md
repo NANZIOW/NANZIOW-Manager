@@ -8,6 +8,7 @@
 - [x] Kodi agent commands: ping, list add-ons, notification.
 - [x] Browser dashboard scaffold.
 - [x] CI checks and Kodi ZIP packaging workflow.
+- [x] Dashboard package upload, one-click ZIP install, tagged GitHub releases, HTTPS Docker deployment.
 
 ## Next milestones
 1. Test the service add-on on real Kodi versions and Android TV / Fire TV hardware.

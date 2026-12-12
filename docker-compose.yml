@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     restart: unless-stopped
+    # Bound to localhost only: put HTTPS in front (see docker-compose.https.yml).
     ports:
       - "127.0.0.1:8000:8000"
     environment:
@@ -11,7 +12,14 @@ services:
       NANZIOW_DATABASE: /data/nanziow.sqlite3
       NANZIOW_PACKAGE_DIR: /data/packages
       NANZIOW_DASHBOARD_DIR: /app/dashboard
+      NANZIOW_POLL_INTERVAL: ${NANZIOW_POLL_INTERVAL:-30}
+      NANZIOW_COMMAND_RETENTION_DAYS: ${NANZIOW_COMMAND_RETENTION_DAYS:-30}
     volumes:
       - nanziow-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
 volumes:
   nanziow-data:

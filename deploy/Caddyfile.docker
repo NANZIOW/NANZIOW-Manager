@@ -1,0 +1,8 @@
+# Used by docker-compose.https.yml. NANZIOW_DOMAIN comes from .env.
+{$NANZIOW_DOMAIN} {
+    encode zstd gzip
+    request_body {
+        max_size 55MB
+    }
+    reverse_proxy nanziow-manager:8000
+}

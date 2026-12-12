@@ -12,6 +12,7 @@ import xbmcvfs
 
 ADDON = xbmcaddon.Addon()
 VERSION = ADDON.getAddonInfo("version")
+MAX_BACKOFF = 300
 USER_AGENT = "NANZIOW-Kodi-Agent/" + VERSION
 MEDIA_TYPES = {"video", "music", "pictures", "programs", "files"}
 API_URL = ""
@@ -58,7 +59,7 @@ def read_sources():
 
 def write_sources(root):
     path = source_file()
-    backup = path + ".nanz iow.bak".replace(" ", "")
+    backup = path + ".nanziow.bak"
     if xbmcvfs.exists(path) and not xbmcvfs.exists(backup):
         if not xbmcvfs.copy(path, backup):
             raise RuntimeError("Could not create sources.xml backup")
@@ -159,28 +160,58 @@ def execute(command):
         return {"shown": True}
     raise ValueError("Unsupported command")
 
+def read_config():
+    """Re-read settings on every cycle so changes apply without restarting Kodi."""
+    addon = xbmcaddon.Addon()
+    api_url = addon.getSetting("api_url").strip().rstrip("/")
+    token = addon.getSetting("device_token").strip()
+    try:
+        interval = max(10, min(300, int(addon.getSetting("poll_interval") or "30")))
+    except ValueError:
+        interval = 30
+    return api_url, token, interval
+
+def post_result(api_url, token, command_id, body, monitor):
+    """Report a command result, retrying briefly so a network blip does not lose it."""
+    for attempt in range(3):
+        try:
+            request(api_url + "/api/v1/agent/commands/" + command_id + "/result", token, "POST", body)
+            return
+        except Exception as exc:
+            xbmc.log("NANZIOW: could not report result (attempt %d): %s" % (attempt + 1, exc), xbmc.LOGWARNING)
+            if monitor.waitForAbort(2 * (attempt + 1)):
+                return
+
 def main():
     global API_URL, DEVICE_TOKEN
     monitor = xbmc.Monitor()
-    api_url = ADDON.getSetting("api_url").strip().rstrip("/")
-    token = ADDON.getSetting("device_token").strip()
-    API_URL, DEVICE_TOKEN = api_url, token
-    try:
-        interval = max(10, min(300, int(ADDON.getSetting("poll_interval") or "30")))
-    except ValueError:
-        interval = 30
-    if not api_url.startswith("https://"):
-        xbmc.log("NANZIOW: API URL must use HTTPS", xbmc.LOGERROR)
-        return
-    if not token:
-        xbmc.log("NANZIOW: device token not configured", xbmc.LOGWARNING)
-        return
+    failures = 0
+    warned = None
     while not monitor.abortRequested():
+        api_url, token, interval = read_config()
+        API_URL, DEVICE_TOKEN = api_url, token
+        problem = None
+        if not api_url.startswith("https://") or len(api_url) <= len("https://"):
+            problem = "API URL must be set and use HTTPS"
+        elif not token:
+            problem = "device token not configured"
+        if problem:
+            if problem != warned:
+                xbmc.log("NANZIOW: " + problem, xbmc.LOGWARNING)
+                warned = problem
+            if monitor.waitForAbort(15):
+                break
+            continue
+        warned = None
         try:
-            request(api_url + "/api/v1/agent/heartbeat", token, "POST", {
+            beat = request(api_url + "/api/v1/agent/heartbeat", token, "POST", {
                 "kodi_version": xbmc.getInfoLabel("System.BuildVersion"),
                 "addon_version": VERSION, "platform": platform.platform()
             })
+            # The server's polling hint (clamped to 10-300 s) takes precedence over the local setting.
+            hint = beat.get("poll_interval") if isinstance(beat, dict) else None
+            if isinstance(hint, int) and not isinstance(hint, bool):
+                interval = max(10, min(300, hint))
             item = request(api_url + "/api/v1/agent/commands/next", token).get("command")
             if item:
                 try:
@@ -188,10 +219,13 @@ def main():
                     body = {"status": "completed", "result": result}
                 except Exception as exc:
                     body = {"status": "failed", "error": str(exc)[:300], "result": {}}
-                request(api_url + "/api/v1/agent/commands/" + item["id"] + "/result",
-                        token, "POST", body)
+                post_result(api_url, token, item["id"], body, monitor)
+            failures = 0
         except Exception as exc:
+            failures += 1
             xbmc.log("NANZIOW agent error: " + str(exc), xbmc.LOGWARNING)
+            # Exponential backoff (capped) so an offline/restarting server is not hammered.
+            interval = min(MAX_BACKOFF, interval * (2 ** min(failures, 4)))
         if monitor.waitForAbort(interval):
             break
 
