@@ -59,4 +59,4 @@ See **[Kodi agent installation and pairing](docs/INSTALL-KODI.md)** for the comp
 
 ## Security and deployment
 
-Do not expose Kodi JSON-RPC or port 8080 to the Internet. The agent uses Kodi's local `xbmc.executeJSONRPC` interface and initiates outbound requests to the manager. Use HTTPS for remote access, persistent storage for the database and uploaded packages, and a strong admin token. Free hosting may sleep or impose limits and is not guaranteed to be always online. See `docs/DEPLOYMENT.md`, `docs/SECURITY.md` and `docs/API.md`.
+Do not expose Kodi JSON-RPC or port 8080 to the Internet. The agent uses Kodi's local `xbmc.executeJSONRPC` interface and initiates outbound requests to the manager. Use HTTPS for remote access, persistent storage for the database and uploaded packages, and a strong admin token. Free hosting may sleep or impose limits and is not guaranteed to be always online. See `docs/DEPLOYMENT.md`, the optional [Oracle Always Free deployment guide](docs/DEPLOYMENT-ORACLE.md), `docs/SECURITY.md` and `docs/API.md`.
