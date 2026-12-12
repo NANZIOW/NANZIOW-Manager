@@ -90,8 +90,9 @@ async def upload_package(file: UploadFile = File(...)):
                 raise HTTPException(status_code=413, detail="ZIP contains too many files or expands beyond 200 MB")
             for item in entries:
                 p = PurePosixPath(item.filename)
-                if p.is_absolute() or ".." in p.parts or "\\" in item.filename:
-                    raise HTTPException(status_code=400, detail="Unsafe path in ZIP")
+                is_symlink = (item.external_attr >> 16) & 0o170000 == 0o120000
+                if p.is_absolute() or ".." in p.parts or "\\" in item.filename or is_symlink:
+                    raise HTTPException(status_code=400, detail="Unsafe path or link in ZIP")
             manifests = [x for x in entries if len(PurePosixPath(x.filename).parts) == 2 and PurePosixPath(x.filename).name == "addon.xml"]
             if len(manifests) != 1:
                 raise HTTPException(status_code=400, detail="ZIP must contain exactly one top-level add-on folder with addon.xml")
