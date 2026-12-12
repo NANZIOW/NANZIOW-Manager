@@ -53,6 +53,14 @@ def test_device_lifecycle_and_zip_install_queue():
             with zipfile.ZipFile(archive, "w") as z:
                 z.writestr("plugin.video.demo/addon.xml",
                            '<addon id="plugin.video.demo" name="Demo" version="1.0.0"/>')
+            malicious = io.BytesIO()
+            with zipfile.ZipFile(malicious, "w") as z:
+                z.writestr("plugin.video.demo/addon.xml",
+                           '<addon id="plugin.video.demo" name="Demo" version="1.0.0"/>')
+                z.writestr("../outside.txt", "not allowed")
+            rejected = client.post("/api/v1/admin/packages", headers=headers,
+                files={"file": ("malicious.zip", malicious.getvalue(), "application/zip")})
+            assert rejected.status_code == 400
             upload = client.post("/api/v1/admin/packages", headers=headers,
                 files={"file": ("demo.zip", archive.getvalue(), "application/zip")})
             assert upload.status_code == 200
