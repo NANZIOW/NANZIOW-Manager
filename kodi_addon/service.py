@@ -169,8 +169,8 @@ def main():
         interval = max(10, min(300, int(ADDON.getSetting("poll_interval") or "30")))
     except ValueError:
         interval = 30
-    if not api_url.startswith(("https://", "http://")):
-        xbmc.log("NANZIOW: invalid API URL", xbmc.LOGERROR)
+    if not api_url.startswith("https://"):
+        xbmc.log("NANZIOW: API URL must use HTTPS", xbmc.LOGERROR)
         return
     if not token:
         xbmc.log("NANZIOW: device token not configured", xbmc.LOGWARNING)
