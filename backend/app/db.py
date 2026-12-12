@@ -4,29 +4,20 @@ from .config import settings
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS devices (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  token_hash TEXT NOT NULL UNIQUE,
-  created_at TEXT NOT NULL,
-  last_seen TEXT,
-  kodi_version TEXT,
-  addon_version TEXT,
-  platform TEXT,
-  agent_status TEXT NOT NULL DEFAULT 'offline'
+ id TEXT PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE,
+ created_at TEXT NOT NULL, last_seen TEXT, kodi_version TEXT, addon_version TEXT,
+ platform TEXT, agent_status TEXT NOT NULL DEFAULT 'offline'
 );
 CREATE TABLE IF NOT EXISTS commands (
-  id TEXT PRIMARY KEY,
-  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
-  command TEXT NOT NULL,
-  payload TEXT NOT NULL DEFAULT '{}',
-  status TEXT NOT NULL DEFAULT 'pending',
-  created_at TEXT NOT NULL,
-  claimed_at TEXT,
-  completed_at TEXT,
-  result TEXT,
-  error TEXT
+ id TEXT PRIMARY KEY, device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+ command TEXT NOT NULL, payload TEXT NOT NULL DEFAULT '{}', status TEXT NOT NULL DEFAULT 'pending',
+ created_at TEXT NOT NULL, claimed_at TEXT, completed_at TEXT, result TEXT, error TEXT
 );
-CREATE INDEX IF NOT EXISTS idx_commands_device_status ON commands(device_id, status);
+CREATE TABLE IF NOT EXISTS packages (
+ id TEXT PRIMARY KEY, addon_id TEXT NOT NULL, filename TEXT NOT NULL,
+ storage_path TEXT NOT NULL, sha256 TEXT NOT NULL, created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_commands_device_status ON commands(device_id,status);
 """
 
 def connect():

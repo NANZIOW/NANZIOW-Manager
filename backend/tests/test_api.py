@@ -1,18 +1,21 @@
+import io
 import os
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-def test_device_lifecycle():
+def test_device_lifecycle_and_zip_install_queue():
     with tempfile.TemporaryDirectory() as tmp:
         os.environ["NANZIOW_DATABASE"] = os.path.join(tmp, "test.sqlite3")
         os.environ["NANZIOW_ADMIN_TOKEN"] = "test-admin-token"
         from app import config, db
         config.settings = config.Settings(database_path=os.environ["NANZIOW_DATABASE"],
-                                          admin_token=os.environ["NANZIOW_ADMIN_TOKEN"])
+            admin_token=os.environ["NANZIOW_ADMIN_TOKEN"],
+            package_directory=os.path.join(tmp, "packages"))
         db.settings = config.settings
         from app.main import app
         with TestClient(app) as client:
@@ -35,3 +38,22 @@ def test_device_lifecycle():
                                json={"status": "completed", "result": {"pong": True}},
                                headers=device_headers)
             assert done.status_code == 200
+            archive = io.BytesIO()
+            with zipfile.ZipFile(archive, "w") as z:
+                z.writestr("plugin.video.demo/addon.xml",
+                           '<addon id="plugin.video.demo" name="Demo" version="1.0.0"/>')
+            upload = client.post("/api/v1/admin/packages", headers=headers,
+                files={"file": ("demo.zip", archive.getvalue(), "application/zip")})
+            assert upload.status_code == 200
+            package = upload.json()
+            assert package["addon_id"] == "plugin.video.demo"
+            queued_install = client.post(f"/api/v1/admin/devices/{device['id']}/commands",
+                json={"command": "install_zip", "payload": {"package_id": package["package_id"]}},
+                headers=headers)
+            assert queued_install.status_code == 200
+            install = client.get("/api/v1/agent/commands/next", headers=device_headers).json()["command"]
+            assert install["name"] == "install_zip"
+            download = client.get(f"/api/v1/agent/packages/{package['package_id']}",
+                                  headers=device_headers)
+            assert download.status_code == 200
+            assert download.content.startswith(b"PK")

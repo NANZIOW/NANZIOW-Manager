@@ -1,15 +1,21 @@
+import hashlib
+import io
 import json
 import sqlite3
 import uuid
+import zipfile
+import xml.etree.ElementTree as ET
+from pathlib import Path, PurePosixPath
 from datetime import datetime, timezone, timedelta
-from fastapi import Depends, FastAPI, HTTPException, Response
+from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from .auth import hash_token, new_device_token, require_admin, require_device
 from .config import settings
 from .db import connect, init_db, transaction
 from .schemas import DeviceCreate, Heartbeat, CommandCreate, CommandResult
 
-app = FastAPI(title="NANZIOW Manager API", version="0.2.0")
+app = FastAPI(title="NANZIOW Manager API", version="0.4.0")
 if settings.cors_origins:
     app.add_middleware(CORSMiddleware, allow_origins=list(settings.cors_origins),
                        allow_methods=["GET", "POST", "DELETE"], allow_headers=["Authorization", "Content-Type"])
@@ -20,6 +26,7 @@ def now():
 @app.on_event("startup")
 def startup():
     init_db()
+    Path(settings.package_directory).mkdir(parents=True, exist_ok=True)
 
 @app.get("/health")
 def health():
@@ -64,6 +71,57 @@ def revoke_device(device_id: str):
         raise HTTPException(status_code=404, detail="Device not found")
     return Response(status_code=204)
 
+@app.post("/api/v1/admin/packages", dependencies=[Depends(require_admin)])
+async def upload_package(file: UploadFile = File(...)):
+    filename = Path((file.filename or "addon.zip").replace("\\", "/")).name
+    if not filename.lower().endswith(".zip"):
+        raise HTTPException(status_code=415, detail="Only ZIP files are accepted")
+    data = await file.read(50 * 1024 * 1024 + 1)
+    if len(data) > 50 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="ZIP exceeds the 50 MB limit")
+    if not data:
+        raise HTTPException(status_code=400, detail="Empty ZIP file")
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            entries = archive.infolist()
+            if len(entries) > 1500 or sum(x.file_size for x in entries) > 200 * 1024 * 1024:
+                raise HTTPException(status_code=413, detail="ZIP contains too many files or expands beyond 200 MB")
+            for item in entries:
+                p = PurePosixPath(item.filename)
+                if p.is_absolute() or ".." in p.parts or "\\" in item.filename:
+                    raise HTTPException(status_code=400, detail="Unsafe path in ZIP")
+            manifests = [x for x in entries if len(PurePosixPath(x.filename).parts) == 2 and PurePosixPath(x.filename).name == "addon.xml"]
+            if len(manifests) != 1:
+                raise HTTPException(status_code=400, detail="ZIP must contain exactly one top-level add-on folder with addon.xml")
+            manifest_path = manifests[0].filename
+            addon_folder = PurePosixPath(manifest_path).parts[0]
+            root = ET.fromstring(archive.read(manifest_path))
+            addon_id = root.attrib.get("id", "")
+            if not addon_id or addon_id != addon_folder or len(addon_id) > 180:
+                raise HTTPException(status_code=400, detail="Add-on ID must match the ZIP's top-level folder")
+    except zipfile.BadZipFile:
+        raise HTTPException(status_code=400, detail="Invalid ZIP archive")
+    package_id = str(uuid.uuid4())
+    package_path = Path(settings.package_directory) / (package_id + ".zip")
+    package_path.parent.mkdir(parents=True, exist_ok=True)
+    package_path.write_bytes(data)
+    digest = hashlib.sha256(data).hexdigest()
+    with connect() as db:
+        db.execute("INSERT INTO packages(id,addon_id,filename,storage_path,sha256,created_at) VALUES(?,?,?,?,?,?)",
+                   (package_id, addon_id, filename, str(package_path), digest, now()))
+        db.commit()
+    return {"package_id": package_id, "addon_id": addon_id, "filename": filename,
+            "sha256": digest, "size": len(data), "confirmation_required_on_kodi": True}
+
+@app.get("/api/v1/agent/packages/{package_id}")
+def download_package(package_id: str, device_id: str = Depends(require_device)):
+    with connect() as db:
+        row = db.execute("SELECT filename,storage_path FROM packages WHERE id=?", (package_id,)).fetchone()
+    if not row or not Path(row["storage_path"]).is_file():
+        raise HTTPException(status_code=404, detail="Package not found")
+    return FileResponse(row["storage_path"], media_type="application/zip",
+                        filename=Path(row["filename"]).name)
+
 @app.post("/api/v1/agent/heartbeat")
 def heartbeat(body: Heartbeat, device_id: str = Depends(require_device)):
     with connect() as db:
@@ -98,7 +156,9 @@ def command_result(command_id: str, body: CommandResult, device_id: str = Depend
 
 @app.post("/api/v1/admin/devices/{device_id}/commands", dependencies=[Depends(require_admin)])
 def enqueue_command(device_id: str, body: CommandCreate):
-    allowed = {"ping", "list_addons", "notify", "enable_addon", "disable_addon"}
+    allowed = {"ping", "list_addons", "notify", "enable_addon", "disable_addon",
+               "list_sources", "add_source", "remove_source", "list_repositories",
+               "refresh_repositories", "install_zip"}
     if body.command not in allowed:
         raise HTTPException(status_code=422, detail=f"Unsupported command. Allowed: {', '.join(sorted(allowed))}")
     if body.command == "notify":
@@ -108,7 +168,24 @@ def enqueue_command(device_id: str, body: CommandCreate):
     if body.command in {"enable_addon", "disable_addon"}:
         addon_id = body.payload.get("addonid", "")
         if not isinstance(addon_id, str) or not addon_id or len(addon_id) > 180 or any(c.isspace() for c in addon_id):
-            raise HTTPException(status_code=422, detail="A valid addonid is required")
+            raise HTTPException(status_code=422, detail="A valid add-on ID is required")
+    if body.command in {"add_source", "remove_source"}:
+        media, name = body.payload.get("media", "video"), body.payload.get("name", "")
+        if media not in {"video", "music", "pictures", "programs", "files"}:
+            raise HTTPException(status_code=422, detail="Invalid media type")
+        if not isinstance(name, str) or not name.strip() or len(name) > 80:
+            raise HTTPException(status_code=422, detail="Source name must contain 1-80 characters")
+        if body.command == "add_source":
+            path = body.payload.get("path", "")
+            if not isinstance(path, str) or not path.strip() or len(path) > 500:
+                raise HTTPException(status_code=422, detail="Source path must contain 1-500 characters")
+    if body.command == "install_zip":
+        package_id = body.payload.get("package_id", "")
+        if not isinstance(package_id, str) or not package_id:
+            raise HTTPException(status_code=422, detail="package_id is required")
+        with connect() as db:
+            if not db.execute("SELECT 1 FROM packages WHERE id=?", (package_id,)).fetchone():
+                raise HTTPException(status_code=404, detail="Package not found")
     command_id = str(uuid.uuid4())
     with connect() as db:
         if not db.execute("SELECT 1 FROM devices WHERE id=?", (device_id,)).fetchone():

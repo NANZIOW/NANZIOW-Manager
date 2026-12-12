@@ -1,6 +1,7 @@
 # Kodi Python 3 service add-on. All management requests are authenticated outbound HTTPS.
 import json
 import platform
+import uuid
 import urllib.request
 import xml.etree.ElementTree as ET
 
@@ -13,6 +14,8 @@ ADDON = xbmcaddon.Addon()
 VERSION = ADDON.getAddonInfo("version")
 USER_AGENT = "NANZIOW-Kodi-Agent/" + VERSION
 MEDIA_TYPES = {"video", "music", "pictures", "programs", "files"}
+API_URL = ""
+DEVICE_TOKEN = ""
 
 def request(url, token, method="GET", body=None, timeout=12):
     data = None if body is None else json.dumps(body).encode("utf-8")
@@ -96,6 +99,26 @@ def manage_source(action, payload):
     write_sources(root)
     return {"added": name.strip(), "media": media, "path": location.strip()}
 
+def download_package(api_url, token, package_id):
+    try:
+        safe_id = str(uuid.UUID(package_id))
+    except (ValueError, TypeError):
+        raise ValueError("Invalid package ID")
+    req = urllib.request.Request(api_url + "/api/v1/agent/packages/" + safe_id,
+        headers={"Authorization": "Bearer " + token, "User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=60) as response:
+        data = response.read(50 * 1024 * 1024 + 1)
+    if not data or len(data) > 50 * 1024 * 1024 or not data.startswith(b"PK"):
+        raise ValueError("Downloaded ZIP is empty, too large or invalid")
+    xbmcvfs.mkdirs(xbmcvfs.translatePath("special://home/addons/packages"))
+    destination = xbmcvfs.translatePath("special://home/addons/packages/nanziow-" + safe_id + ".zip")
+    handle = xbmcvfs.File(destination, "wb")
+    try:
+        handle.write(data)
+    finally:
+        handle.close()
+    return destination
+
 def execute(command):
     name, payload = command.get("name"), command.get("payload") or {}
     if name == "ping":
@@ -116,6 +139,11 @@ def execute(command):
         xbmc.executebuiltin("UpdateLocalAddons")
         xbmc.executebuiltin("UpdateAddonRepos")
         return {"started": True, "message": "Kodi repository refresh requested"}
+    if name == "install_zip":
+        local_path = download_package(API_URL, DEVICE_TOKEN, payload.get("package_id", ""))
+        xbmc.executebuiltin('InstallFromZip("' + local_path.replace('"', '') + '")')
+        return {"downloaded": True, "confirmation_required": True,
+                "message": "Kodi install dialog opened; confirm on the TV if prompted"}
     if name in ("enable_addon", "disable_addon"):
         addon_id = payload.get("addonid", "")
         if not isinstance(addon_id, str) or not addon_id or len(addon_id) > 180 or any(c.isspace() for c in addon_id):
@@ -132,9 +160,11 @@ def execute(command):
     raise ValueError("Unsupported command")
 
 def main():
+    global API_URL, DEVICE_TOKEN
     monitor = xbmc.Monitor()
     api_url = ADDON.getSetting("api_url").strip().rstrip("/")
     token = ADDON.getSetting("device_token").strip()
+    API_URL, DEVICE_TOKEN = api_url, token
     try:
         interval = max(10, min(300, int(ADDON.getSetting("poll_interval") or "30")))
     except ValueError:
