@@ -1,11 +1,30 @@
-# Security notes
+# Security
 
-- The admin token is a single shared administrator credential. Keep it out of source control and browser screenshots.
-- Device tokens are generated randomly; only SHA-256 hashes are stored by the backend. Tokens are shown once at registration.
-- Revoke a device by deleting its row and recreate it with a new token (a dedicated revoke endpoint is planned).
-- Use HTTPS for all traffic outside a trusted isolated LAN.
-- Restrict CORS to exact dashboard origins. CORS is not authentication.
-- Add rate limiting, admin audit logging, token rotation, database backups and stronger session handling before production.
-- Commands are explicitly allow-listed. Never add arbitrary shell, Python, file-write or raw JSON-RPC execution endpoints.
-- The Kodi agent accepts commands only from the configured backend and should run with the normal Kodi user privileges.
-- This MVP has not undergone a security audit. Do not use it to manage untrusted devices or expose it directly to the internet.
+NANZIOW Manager is currently a single-administrator MVP for managing Kodi devices.
+
+## Before Internet exposure
+
+- Set a unique, high-entropy `NANZIOW_ADMIN_TOKEN`. Never use the placeholder from `.env.example`.
+- Serve the dashboard and API only through HTTPS.
+- Never expose Kodi JSON-RPC, Kodi's web server, or port 8080 to the public Internet.
+- Keep the SQLite database and uploaded package directory on persistent storage.
+- Do not share the administrator token. The current application is designed for one administrator.
+- Treat each device token as a password. Revoke a device if its token may have been exposed.
+- Back up both the database and package directory, and test restoration.
+- Keep the host OS, Python dependencies, Kodi, and the manager updated.
+
+## Current boundaries and limitations
+
+- Admin API routes require the configured bearer token. Do not deploy if no admin token is configured.
+- Device credentials are separate from the administrator credential and can be revoked by deleting the device.
+- The Kodi agent initiates outbound connections to the manager. Do not open inbound router ports on Kodi devices.
+- ZIP uploads are inspected and size-limited, but add-on ZIPs contain executable code inside Kodi. Install only packages from sources you trust.
+- Kodi may display its own confirmation dialog when an add-on ZIP installation is requested.
+- The agent can respond only while Kodi and the service add-on are running. Android TV and Fire OS may suspend background services.
+- This MVP has not been validated on every Android TV or Fire TV model. Test on a non-critical device before relying on remote operations.
+
+## Secrets and repository hygiene
+
+- Never commit `.env`, real admin tokens, device tokens, database files, uploaded ZIPs, or backups.
+- `.env.example` is a template and contains no usable credential.
+- If a credential is committed accidentally, rotate or revoke it immediately. Removing it in a later commit does not make the old value safe.
