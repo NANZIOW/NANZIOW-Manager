@@ -46,10 +46,8 @@ Output: `dist/service.nanziow.manager-0.3.0.zip`.
 
 ## Connect a device
 
-1. Create a device in the dashboard and copy its token (shown once).
-2. Install the agent ZIP in Kodi and open add-on settings.
-3. Set the API URL and device token.
-4. Keep Kodi running; the agent reports status and polls for commands.
+See **[Kodi agent installation and pairing](docs/INSTALL-KODI.md)** for the complete step-by-step guide, including how to obtain the ZIP from GitHub Actions, install it in Kodi, and configure the HTTPS API URL and device token.
+
 
 ## Features
 
