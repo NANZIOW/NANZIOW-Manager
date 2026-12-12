@@ -68,5 +68,21 @@ def test_device_lifecycle_and_zip_install_queue():
                                   headers=device_headers)
             assert download.status_code == 200
             assert download.content.startswith(b"PK")
+            # A command abandoned by a stopped agent must fail, not be replayed.
+            queued_ping = client.post(f"/api/v1/admin/devices/{device['id']}/commands",
+                                      json={"command": "ping"}, headers=headers)
+            assert queued_ping.status_code == 200
+            abandoned = client.get("/api/v1/agent/commands/next", headers=device_headers).json()["command"]
+            assert abandoned["name"] == "ping"
+            with db.connect() as conn:
+                conn.execute("UPDATE commands SET claimed_at=? WHERE id=?",
+                             ("2000-01-01T00:00:00+00:00", abandoned["id"]))
+                conn.commit()
+            assert client.get("/api/v1/agent/commands/next", headers=device_headers).json()["command"] is None
+            command_rows = client.get("/api/v1/admin/commands", headers=headers).json()
+            expired = next(row for row in command_rows if row["id"] == abandoned["id"])
+            assert expired["status"] == "failed"
+            assert "stopped responding" in expired["error"]
+
             assert client.delete(f"/api/v1/admin/devices/{device['id']}", headers=headers).status_code == 204
             assert client.post("/api/v1/agent/heartbeat", json={}, headers=device_headers).status_code == 401
