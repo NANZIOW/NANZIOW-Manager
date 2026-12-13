@@ -7,10 +7,11 @@ COPY backend/app ./app
 COPY dashboard ./dashboard
 ENV NANZIOW_DATABASE=/data/nanziow.sqlite3 \
     NANZIOW_PACKAGE_DIR=/data/packages \
+    NANZIOW_SCREENSHOT_DIR=/data/screenshots \
     NANZIOW_DASHBOARD_DIR=/app/dashboard
 # Run as an unprivileged user; /data is the only writable location.
 RUN useradd --system --uid 10001 --home /app nanziow \
-    && mkdir -p /data/packages && chown -R nanziow:nanziow /data
+    && mkdir -p /data/packages /data/screenshots && chown -R nanziow:nanziow /data
 USER nanziow
 VOLUME ["/data"]
 EXPOSE 8000

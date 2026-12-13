@@ -30,3 +30,26 @@ Source changes edit Kodi's local `special://userdata/sources.xml`. A one-time ba
 - `DELETE /api/v1/admin/packages/{id}`: delete a package and its file (204).
 
 All responses under `/api/` are sent with `Cache-Control: no-store`.
+
+## Remote assistance commands
+
+Queue them with `POST /api/v1/admin/devices/{id}/commands` (`{"command": ..., "payload": {...}}`):
+
+| command | payload | effect |
+| --- | --- | --- |
+| `input` | `action`: up, down, left, right, select, back, home, contextmenu, info, osd, playpause, stop, volumeup, volumedown, mute, pageup, pagedown, fastforward, rewind, skipnext, skipprevious | press a remote-control key |
+| `send_text` | `text` (1-200 chars), `done` (bool, optional) | type into Kodi's on-screen keyboard |
+| `open_addon` | `addonid` | open an installed, enabled add-on |
+| `play` | `file`: `plugin://`, `smb://`, `nfs://`, `http(s)://`, `ftp://` or `sftp://` link | start playback |
+| `install_addon` | `addonid` | install from Kodi's repositories (dependencies included) |
+| `add_repository` | `url`: https link to a repository `.zip` | download, validate and install a repository add-on |
+| `screenshot` | none | capture the screen; fetch it with the endpoint below |
+
+Other endpoints:
+
+- `GET /api/v1/admin/commands/{id}`: status and result of one command.
+- `GET /api/v1/admin/commands/{id}/screenshot`: the captured image (PNG/JPEG); deleted after `NANZIOW_SCREENSHOT_RETENTION_HOURS` (default 24).
+- `POST /api/v1/agent/commands/{id}/screenshot` (device token): raw PNG/JPEG body, max 8 MB.
+- `GET /api/v1/agent/commands/next?wait=20` (device token): long poll, returns as soon as a command is queued (`wait` 0-30 s).
+
+At most 50 commands may be pending per device (HTTP 429 beyond that).

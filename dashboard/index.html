@@ -2,10 +2,34 @@
 <html lang="it"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NANZIOW Manager</title>
 <link rel="stylesheet" href="style.css"></head><body>
-<h1>NANZIOW Manager</h1><small>Console di gestione remota Kodi · MVP 0.4.0</small>
+<h1>NANZIOW Manager</h1><small>Console di gestione remota Kodi · MVP 0.5.0</small>
 <section class="panel"><h2>Accesso amministratore</h2><div class="row"><input id="token" type="password" placeholder="Admin token" autocomplete="off"><button id="connect">Collega</button></div><p class="muted">Il token resta in memoria solo in questa scheda del browser.</p><p id="message"></p></section>
 <section class="panel"><h2>Registra dispositivo</h2><div class="row"><input id="deviceName" placeholder="Es. TV soggiorno" maxlength="80"><button id="create">Crea dispositivo</button></div><pre id="newDevice"></pre></section>
 <section class="panel"><h2>Pacchetti add-on (ZIP)</h2><div class="row"><input id="zipfile" type="file" accept=".zip"><button id="upload">Carica</button></div><p class="muted">Dopo il caricamento, scegli il pacchetto su un dispositivo e premi «Installa ZIP». Kodi può chiedere conferma sulla TV.</p><div id="packages" class="muted"></div></section>
+<section class="panel" id="assist"><h2>Assistenza remota</h2>
+<p class="muted">Usala solo con il consenso del proprietario: sulla TV compare una notifica e il proprietario può disattivare il controllo nelle impostazioni dell'add-on. Gli screenshot sono cancellati dal server dopo 24 ore.</p>
+<div class="row"><label for="assistDevice">Dispositivo</label><select id="assistDevice"></select></div>
+<div class="cols"><div>
+<h3>Telecomando</h3>
+<div id="pad" class="pad" tabindex="0" aria-label="Telecomando (frecce, Invio, Esc)">
+<button data-key="contextmenu">Menu</button><button data-key="up">▲</button><button data-key="info">Info</button>
+<button data-key="left">◀</button><button data-key="select">OK</button><button data-key="right">▶</button>
+<button data-key="back">Indietro</button><button data-key="down">▼</button><button data-key="home">Home</button>
+</div>
+<div class="tools"><button data-key="skipprevious">⏮</button><button data-key="rewind">⏪</button><button data-key="playpause">⏯</button><button data-key="fastforward">⏩</button><button data-key="skipnext">⏭</button><button data-key="stop">⏹</button></div>
+<div class="tools"><button data-key="volumedown">Vol −</button><button data-key="mute">Muto</button><button data-key="volumeup">Vol +</button><button data-key="pageup">Pag ▲</button><button data-key="pagedown">Pag ▼</button><button data-key="osd">OSD</button></div>
+<div class="tools"><input id="textValue" placeholder="Testo da scrivere su Kodi" maxlength="200"><button id="sendText">Scrivi</button><button id="sendTextDone">Scrivi e conferma</button></div>
+</div><div>
+<h3>Add-on e contenuti</h3>
+<div class="tools"><input id="openAddon" placeholder="ID add-on da aprire" maxlength="180"><button id="openAddonBtn">Apri add-on</button></div>
+<div class="tools"><input id="playFile" placeholder="Link da riprodurre (plugin://, smb://, https://…)" maxlength="500"><button id="playBtn">Riproduci</button></div>
+<div class="tools"><input id="installId" placeholder="ID add-on da installare dalle repository" maxlength="180"><button id="installBtn">Installa da repository</button></div>
+<div class="tools"><input id="repoUrl" placeholder="URL https del .zip della repository" maxlength="500"><button id="repoBtn">Aggiungi repository</button></div>
+<h3>Schermo</h3>
+<div class="tools"><button id="shotBtn">Screenshot</button><label><input type="checkbox" id="live"> aggiorna ogni pochi secondi</label></div>
+</div></div>
+<p id="assistMsg" class="muted"></p>
+<img id="shot" alt="Screenshot del dispositivo" hidden><p id="shotTime" class="muted"></p></section>
 <section class="panel"><div class="row"><h2>Dispositivi</h2><button id="refresh">Aggiorna elenco</button></div><div id="devices" class="muted">Collega il token per iniziare.</div></section>
 <section class="panel"><h2>Ultimi comandi</h2><pre id="commands" class="muted">Nessun dato.</pre></section>
-<script src="app.js"></script></body></html>
+<script src="app.js"></script><script src="assist.js"></script></body></html>

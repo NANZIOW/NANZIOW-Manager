@@ -30,6 +30,7 @@ Open `http://localhost:8000`. The dashboard and API share the same origin. For a
 - `NANZIOW_DATABASE`: SQLite file path; defaults to `nanziow.sqlite3`.
 - `NANZIOW_CORS_ORIGINS`: comma-separated exact dashboard origins. Leave empty for same-origin use.
 - `NANZIOW_POLL_INTERVAL`: polling interval (seconds, minimum 10) that the server tells agents to use; defaults to 30.
+- `NANZIOW_SCREENSHOT_DIR` / `NANZIOW_SCREENSHOT_RETENTION_HOURS`: where device screenshots are stored (default `screenshots`) and how many hours they are kept (default 24).
 - `NANZIOW_PACKAGE_DIR`: directory for uploaded ZIP packages; defaults to `packages`.
 - `NANZIOW_DASHBOARD_DIR`: dashboard static files directory; defaults to `../dashboard`.
 
