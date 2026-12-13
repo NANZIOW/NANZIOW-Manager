@@ -1,29 +1,42 @@
 name: Release Kodi add-on
-# Push a tag such as v0.4.0 to publish dist/service.nanziow.manager-0.4.0.zip as a GitHub release.
+# Publishes dist/service.nanziow.manager-<version>.zip on a GitHub release.
+# - Push a tag such as v0.5.0 (the release is created if it does not exist yet), or
+# - run it by hand (Actions > Release Kodi add-on > Run workflow) with an existing tag,
+#   for example to attach the ZIP to a release that was created from the GitHub web page.
 on:
   push:
     tags:
       - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish, e.g. v0.5.0"
+        required: true
 permissions:
   contents: write
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ inputs.tag || github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag || github.ref_name }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
       - name: Tag must match the add-on version
         run: |
           version=$(python -c "import xml.etree.ElementTree as E; print(E.parse('kodi_addon/addon.xml').getroot().attrib['version'])")
-          if [ "v$version" != "$GITHUB_REF_NAME" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match kodi_addon/addon.xml version $version" >&2
+          if [ "v$version" != "$TAG" ]; then
+            echo "Tag $TAG does not match kodi_addon/addon.xml version $version" >&2
             exit 1
           fi
       - run: python tools/package_kodi.py
       - run: python tools/verify_kodi_package.py
-      - name: Publish release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --generate-notes
+      - name: Publish release asset
+        run: |
+          gh release view "$TAG" >/dev/null 2>&1 || gh release create "$TAG" --title "$TAG" --generate-notes
+          gh release upload "$TAG" dist/*.zip --clobber
