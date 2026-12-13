@@ -32,19 +32,5 @@
         </setting>
       </group>
     </category>
-    <category id="assistance" label="30006">
-      <group id="2">
-        <setting id="allow_remote_control" type="boolean" label="30004">
-          <level>0</level>
-          <default>true</default>
-          <control type="toggle"/>
-        </setting>
-        <setting id="notify_assist" type="boolean" label="30005">
-          <level>0</level>
-          <default>true</default>
-          <control type="toggle"/>
-        </setting>
-      </group>
-    </category>
   </section>
 </settings>

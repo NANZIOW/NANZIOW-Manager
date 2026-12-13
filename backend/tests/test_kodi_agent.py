@@ -32,8 +32,7 @@ class FakeMonitor:
 
 @pytest.fixture()
 def agent(tmp_path, monkeypatch):
-    settings = {"api_url": "https://manager.example", "device_token": "tok", "poll_interval": "30",
-                "allow_remote_control": "true", "notify_assist": "true"}
+    settings = {"api_url": "https://manager.example", "device_token": "tok", "poll_interval": "30"}
     logs, notifications, builtins = [], [], []
 
     xbmc = types.ModuleType("xbmc")
@@ -65,7 +64,7 @@ def agent(tmp_path, monkeypatch):
             return "0.4.0"
 
         def getSetting(self, key):
-            return settings[key]
+            return settings.get(key, "")  # Kodi returns "" for unknown keys
 
     xbmcaddon.Addon = Addon
 
@@ -295,3 +294,11 @@ def test_remote_commands_can_be_disabled_and_announce_session(agent):
     assert len(agent.t.notifications) == 1
     # non-remote commands are not blocked by the switch
     assert agent.run_command({"id": "p", "name": "ping", "payload": {}}, False, True)["status"] == "completed"
+
+
+def test_consent_features_are_not_active_by_default(agent):
+    api_url, token, interval, allow_remote, notify = agent.read_config()
+    assert allow_remote is True and notify is False
+    # the settings screen does not offer the switches yet
+    settings_xml = (ADDON_DIR / "resources" / "settings.xml").read_text(encoding="utf-8")
+    assert "allow_remote_control" not in settings_xml and "notify_assist" not in settings_xml

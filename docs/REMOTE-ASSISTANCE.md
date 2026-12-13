@@ -14,8 +14,8 @@ Commands reach the TV within a couple of seconds: the agent keeps a request open
 
 ## Consent and privacy
 
-- Use it only on devices whose owner agreed. When a session starts, the TV shows "Remote assistance in progress" (at most once every 10 minutes).
-- In the add-on settings on the TV (**Remote assistance**) the owner can switch off remote control and screenshots, or hide the notification. Disabled commands fail with a clear message.
+- Use it only on devices whose owner agreed.
+- **Not active yet:** the agent can show a "Remote assistance in progress" notice on the TV and let the owner switch remote control off, but this is deliberately left disabled for now (the settings are not shown in the add-on). It can be turned on later by exposing the `allow_remote_control` and `notify_assist` settings again.
 - Screenshots may show private content. They are stored on the server only for `NANZIOW_SCREENSHOT_RETENTION_HOURS` hours (default 24) and are only served to the administrator.
 
 ## Limits to know

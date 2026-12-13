@@ -60,7 +60,7 @@ See **[Kodi agent installation and pairing](docs/INSTALL-KODI.md)** for the comp
 - List, add and remove Kodi media sources (a one-time sources.xml backup is kept).
 - List repository add-ons and request a repository refresh.
 - Upload an add-on ZIP from the dashboard and install it on a selected device (unpacked into Kodi's add-ons folder and enabled).
-- **Remote assistance** ([guide](docs/REMOTE-ASSISTANCE.md)): remote control (arrows, OK, back, media keys, text entry), open add-ons, play links, install add-ons from repositories, add repositories from a ZIP URL, and on-demand screenshots shown in the dashboard. Commands arrive within seconds thanks to long polling, and the TV owner can switch remote control off.
+- **Remote assistance** ([guide](docs/REMOTE-ASSISTANCE.md)): remote control (arrows, OK, back, media keys, text entry), open add-ons, play links, install add-ons from repositories, add repositories from a ZIP URL, and on-demand screenshots shown in the dashboard. Commands arrive within seconds thanks to long polling.
 
 ## Security and deployment
 

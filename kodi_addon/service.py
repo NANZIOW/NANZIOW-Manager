@@ -351,9 +351,13 @@ def read_config():
         interval = max(10, min(300, int(addon.getSetting("poll_interval") or "30")))
     except ValueError:
         interval = 30
-    def flag(key):  # boolean settings default to enabled when unset
+    def flag(key):  # remote control stays allowed unless a setting explicitly turns it off
         return addon.getSetting(key).strip().lower() != "false"
-    return api_url, token, interval, flag("allow_remote_control"), flag("notify_assist")
+    # The consent features (on-TV switch and "assistance in progress" notice) are not activated yet:
+    # their settings are not exposed in settings.xml, so these keep their defaults
+    # (control allowed, no notification). Add the settings back to turn them on.
+    notify = addon.getSetting("notify_assist").strip().lower() == "true"
+    return api_url, token, interval, flag("allow_remote_control"), notify
 
 def post_result(api_url, token, command_id, body, monitor):
     """Report a command result, retrying briefly so a network blip does not lose it."""
