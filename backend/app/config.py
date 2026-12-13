@@ -30,6 +30,15 @@ def _retention_days(value=None):
     return max(0, parsed)
 
 
+def _hours(value=None):
+    raw = os.getenv("NANZIOW_SCREENSHOT_RETENTION_HOURS", "24") if value is None else value
+    try:
+        parsed = int(raw)
+    except (TypeError, ValueError):
+        return 24
+    return max(1, parsed)
+
+
 @dataclass(frozen=True)
 class Settings:
     database_path: str = os.getenv("NANZIOW_DATABASE", "nanziow.sqlite3")
@@ -40,6 +49,8 @@ class Settings:
     poll_interval: int = _poll_interval()
     package_directory: str = os.getenv("NANZIOW_PACKAGE_DIR", "packages")
     command_retention_days: int = _retention_days()
+    screenshot_directory: str = os.getenv("NANZIOW_SCREENSHOT_DIR", "screenshots")
+    screenshot_retention_hours: int = _hours()
 
 
 def admin_token_problem(token: str) -> str | None:

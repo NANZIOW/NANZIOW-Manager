@@ -1,34 +1,58 @@
+import asyncio
 import hashlib
 import io
 import json
 import os
 import sqlite3
+import time
 import uuid
 import zipfile
 import xml.etree.ElementTree as ET
 from contextlib import asynccontextmanager
 from pathlib import Path, PurePosixPath
 from datetime import datetime, timezone, timedelta
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Query, Request, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.concurrency import run_in_threadpool
 from . import __version__
 from .auth import hash_token, new_device_token, require_admin, require_device
 from .config import settings
 from .db import connect, init_db, prune_old_commands, transaction
+from .remote import REMOTE_COMMANDS, validate_remote_command
 from .schemas import DeviceCreate, Heartbeat, CommandCreate, CommandResult
 
 def now():
     return datetime.now(timezone.utc).isoformat()
 
 
+SCREENSHOT_MAX_BYTES = 8 * 1024 * 1024
+SCREENSHOT_TYPES = (("png", "image/png"), ("jpg", "image/jpeg"))
+
+
+def prune_screenshots():
+    """Screenshots can show private content: delete them after a short retention."""
+    folder = Path(settings.screenshot_directory)
+    if not folder.is_dir():
+        return
+    cutoff = time.time() - settings.screenshot_retention_hours * 3600
+    for item in folder.iterdir():
+        try:
+            if item.is_file() and item.suffix in {".png", ".jpg"} and item.stat().st_mtime < cutoff:
+                item.unlink()
+        except OSError:
+            pass
+
+
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     Path(settings.database_path).parent.mkdir(parents=True, exist_ok=True)
     Path(settings.package_directory).mkdir(parents=True, exist_ok=True)
+    Path(settings.screenshot_directory).mkdir(parents=True, exist_ok=True)
     init_db()
     prune_old_commands(settings.command_retention_days)
+    prune_screenshots()
     yield
 
 
@@ -48,7 +72,7 @@ SECURITY_HEADERS = {
     "Referrer-Policy": "no-referrer",
     "Cross-Origin-Opener-Policy": "same-origin",
     "Content-Security-Policy": ("default-src 'self'; script-src 'self'; style-src 'self'; "
-                                "img-src 'self' data:; connect-src 'self'; base-uri 'none'; "
+                                "img-src 'self' data: blob:; connect-src 'self'; base-uri 'none'; "
                                 "form-action 'self'; frame-ancestors 'none'"),
 }
 
@@ -207,8 +231,7 @@ def heartbeat(body: Heartbeat, device_id: str = Depends(require_device)):
         db.commit()
     return {"ok": True, "poll_interval": settings.poll_interval}
 
-@app.get("/api/v1/agent/commands/next")
-def claim_command(device_id: str = Depends(require_device)):
+def _claim_once(device_id: str):
     with transaction() as db:
         # Never replay a command automatically: it may have partially changed Kodi state.
         stale_before = (datetime.now(timezone.utc) - timedelta(minutes=10)).isoformat()
@@ -223,6 +246,48 @@ def claim_command(device_id: str = Depends(require_device)):
         db.execute("UPDATE commands SET status='running',claimed_at=? WHERE id=? AND status='pending'",
                    (now(), row["id"]))
         return {"command": {"id": row["id"], "name": row["command"], "payload": json.loads(row["payload"])}}
+
+@app.get("/api/v1/agent/commands/next")
+async def claim_command(wait: int = Query(0, ge=0, le=30), device_id: str = Depends(require_device)):
+    """Return the next pending command. With ``wait`` > 0 the request is held open (long poll)
+    until a command arrives or ``wait`` seconds pass, so remote control feels immediate."""
+    deadline = time.monotonic() + wait
+    while True:
+        result = await run_in_threadpool(_claim_once, device_id)
+        if result["command"] or time.monotonic() >= deadline:
+            return result
+        await asyncio.sleep(1)
+
+@app.post("/api/v1/agent/commands/{command_id}/screenshot")
+async def upload_screenshot(command_id: str, request: Request, device_id: str = Depends(require_device)):
+    try:
+        cid = str(uuid.UUID(command_id))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Command not found")
+    length = request.headers.get("content-length", "")
+    if length.isdigit() and int(length) > SCREENSHOT_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Screenshot exceeds the 8 MB limit")
+    data = await request.body()
+    if len(data) > SCREENSHOT_MAX_BYTES:
+        raise HTTPException(status_code=413, detail="Screenshot exceeds the 8 MB limit")
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        ext = "png"
+    elif data.startswith(b"\xff\xd8\xff"):
+        ext = "jpg"
+    else:
+        raise HTTPException(status_code=415, detail="Screenshot must be a PNG or JPEG image")
+    with connect() as db:
+        row = db.execute("""SELECT 1 FROM commands WHERE id=? AND device_id=?
+          AND command='screenshot' AND status='running'""", (cid, device_id)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Running screenshot command not found")
+    folder = Path(settings.screenshot_directory)
+    folder.mkdir(parents=True, exist_ok=True)
+    for other, _ in SCREENSHOT_TYPES:
+        (folder / f"{cid}.{other}").unlink(missing_ok=True)
+    (folder / f"{cid}.{ext}").write_bytes(data)
+    prune_screenshots()
+    return {"ok": True, "size": len(data)}
 
 @app.post("/api/v1/agent/commands/{command_id}/result")
 def command_result(command_id: str, body: CommandResult, device_id: str = Depends(require_device)):
@@ -241,7 +306,7 @@ def command_result(command_id: str, body: CommandResult, device_id: str = Depend
 def enqueue_command(device_id: str, body: CommandCreate):
     allowed = {"ping", "list_addons", "notify", "enable_addon", "disable_addon",
                "list_sources", "add_source", "remove_source", "list_repositories",
-               "refresh_repositories", "install_zip"}
+               "refresh_repositories", "install_zip"} | REMOTE_COMMANDS
     if body.command not in allowed:
         raise HTTPException(status_code=422, detail=f"Unsupported command. Allowed: {', '.join(sorted(allowed))}")
     if body.command == "notify":
@@ -269,10 +334,16 @@ def enqueue_command(device_id: str, body: CommandCreate):
         with connect() as db:
             if not db.execute("SELECT 1 FROM packages WHERE id=?", (package_id,)).fetchone():
                 raise HTTPException(status_code=404, detail="Package not found")
+    if body.command in REMOTE_COMMANDS:
+        validate_remote_command(body.command, body.payload)
     command_id = str(uuid.uuid4())
     with connect() as db:
         if not db.execute("SELECT 1 FROM devices WHERE id=?", (device_id,)).fetchone():
             raise HTTPException(status_code=404, detail="Device not found")
+        queued = db.execute("SELECT COUNT(*) FROM commands WHERE device_id=? AND status='pending'",
+                            (device_id,)).fetchone()[0]
+        if queued >= 50:
+            raise HTTPException(status_code=429, detail="Too many pending commands for this device")
         db.execute("INSERT INTO commands(id,device_id,command,payload,created_at) VALUES(?,?,?,?,?)",
                    (command_id, device_id, body.command, json.dumps(body.payload), now()))
         db.commit()
@@ -284,6 +355,27 @@ def list_commands():
         rows = db.execute("""SELECT id,device_id,command,status,created_at,claimed_at,completed_at,result,error
           FROM commands ORDER BY created_at DESC LIMIT 100""").fetchall()
     return [dict(row) for row in rows]
+
+@app.get("/api/v1/admin/commands/{command_id}", dependencies=[Depends(require_admin)])
+def get_command(command_id: str):
+    with connect() as db:
+        row = db.execute("""SELECT id,device_id,command,status,created_at,claimed_at,completed_at,result,error
+          FROM commands WHERE id=?""", (command_id,)).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail="Command not found")
+    return dict(row)
+
+@app.get("/api/v1/admin/commands/{command_id}/screenshot", dependencies=[Depends(require_admin)])
+def get_screenshot(command_id: str):
+    try:
+        cid = str(uuid.UUID(command_id))
+    except ValueError:
+        raise HTTPException(status_code=404, detail="Screenshot not found")
+    for ext, media_type in SCREENSHOT_TYPES:
+        path = Path(settings.screenshot_directory) / f"{cid}.{ext}"
+        if path.is_file():
+            return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-store"})
+    raise HTTPException(status_code=404, detail="Screenshot not found (it may have expired)")
 
 # Serve the dashboard from the same origin when its static files are present.
 if os.getenv("NANZIOW_DASHBOARD_DIR"):

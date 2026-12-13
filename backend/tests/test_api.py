@@ -15,7 +15,8 @@ def test_device_lifecycle_and_zip_install_queue():
         from app import config, db
         config.settings = config.Settings(database_path=os.environ["NANZIOW_DATABASE"],
             admin_token=os.environ["NANZIOW_ADMIN_TOKEN"],
-            package_directory=os.path.join(tmp, "packages"))
+            package_directory=os.path.join(tmp, "packages"),
+            screenshot_directory=os.path.join(tmp, "shots"))
         db.settings = config.settings
         from app.main import app
         with TestClient(app) as client:
@@ -129,6 +130,43 @@ def test_device_lifecycle_and_zip_install_queue():
             expired = next(row for row in command_rows if row["id"] == abandoned["id"])
             assert expired["status"] == "failed"
             assert "stopped responding" in expired["error"]
+
+            # Remote assistance: validation, long poll, screenshot upload/download.
+            did = device["id"]
+
+            def enq(name, payload=None):
+                return client.post(f"/api/v1/admin/devices/{did}/commands",
+                                   json={"command": name, "payload": payload or {}}, headers=headers)
+
+            assert enq("input", {"action": "up"}).status_code == 200
+            assert enq("input", {"action": "reboot"}).status_code == 422
+            assert enq("send_text", {"text": ""}).status_code == 422
+            assert enq("play", {"file": "/etc/passwd"}).status_code == 422
+            assert enq("play", {"file": "plugin://plugin.video.demo/"}).status_code == 200
+            assert enq("add_repository", {"url": "http://x.example/repo.zip"}).status_code == 422
+            assert enq("add_repository", {"url": "https://x.example/repo.zip"}).status_code == 200
+            assert enq("install_addon", {"addonid": "bad id"}).status_code == 422
+            assert enq("install_addon", {"addonid": "plugin.video.demo"}).status_code == 200
+            while True:  # drain everything queued so far
+                pending = client.get("/api/v1/agent/commands/next", headers=device_headers).json()["command"]
+                if not pending:
+                    break
+                client.post(f"/api/v1/agent/commands/{pending['id']}/result",
+                            json={"status": "completed", "result": {}}, headers=device_headers)
+            shot = enq("screenshot").json()
+            claimed = client.get("/api/v1/agent/commands/next?wait=2", headers=device_headers).json()["command"]
+            assert claimed["name"] == "screenshot" and claimed["id"] == shot["id"]
+            shot_url = f"/api/v1/agent/commands/{shot['id']}/screenshot"
+            png = b"\x89PNG\r\n\x1a\n" + b"0" * 32
+            assert client.post(shot_url, content=b"not an image", headers=device_headers).status_code == 415
+            assert client.post(shot_url, content=png, headers=second_headers).status_code == 404
+            assert client.post(shot_url, content=png, headers=device_headers).status_code == 200
+            assert client.get(f"/api/v1/admin/commands/{shot['id']}/screenshot").status_code == 401
+            image = client.get(f"/api/v1/admin/commands/{shot['id']}/screenshot", headers=headers)
+            assert image.status_code == 200 and image.content == png
+            assert image.headers["content-type"] == "image/png"
+            assert client.get("/api/v1/admin/commands/" + shot["id"], headers=headers).json()["command"] == "screenshot"
+            assert client.get("/api/v1/admin/commands/not-a-command/screenshot", headers=headers).status_code == 404
 
             # Hardening: security headers, non-ASCII credentials, package listing/removal.
             index = client.get("/")

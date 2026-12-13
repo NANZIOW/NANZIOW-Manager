@@ -14,8 +14,8 @@ The repository does not provide a public hosted Manager server. Deploy the backe
 Choose one method:
 
 - **GitHub release (easiest):** download the ZIP from the repository's Releases page.
-- **GitHub Actions artifact:** open the repository's Actions tab, open a successful `NANZIOW Manager CI` run, and download the `kodi-addon-zip` artifact. Extract the downloaded artifact to obtain `service.nanziow.manager-0.4.0.zip`.
-- **Build it yourself:** from the repository root, run `python tools/package_kodi.py`. The ZIP is created at `dist/service.nanziow.manager-0.4.0.zip`.
+- **GitHub Actions artifact:** open the repository's Actions tab, open a successful `NANZIOW Manager CI` run, and download the `kodi-addon-zip` artifact. Extract the downloaded artifact to obtain `service.nanziow.manager-0.5.0.zip`.
+- **Build it yourself:** from the repository root, run `python tools/package_kodi.py`. The ZIP is created at `dist/service.nanziow.manager-0.5.0.zip`.
 
 The ZIP must contain a top-level `service.nanziow.manager/` folder. Do not unzip it into Kodi's add-ons directory manually; install the ZIP through Kodi.
 
@@ -24,7 +24,7 @@ The ZIP must contain a top-level `service.nanziow.manager/` folder. Do not unzip
 1. Copy the ZIP to storage that Kodi can browse (USB drive, shared folder, or device download folder).
 2. In Kodi, open **Settings → System → Add-ons** and allow installation from unknown sources if Kodi requires it. This setting is controlled by Kodi.
 3. Open **Add-ons → Install from zip file** (wording can vary by Kodi version).
-4. Browse to `service.nanziow.manager-0.4.0.zip` and select it.
+4. Browse to `service.nanziow.manager-0.5.0.zip` and select it.
 5. Wait for Kodi to confirm that NANZIOW Manager was installed.
 
 ## 3. Create and configure the device

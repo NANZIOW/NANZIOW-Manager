@@ -2,7 +2,7 @@
 
 Remote management for Kodi on Android TV, TV boxes and Fire TV.
 
-**MVP 0.4.0:** FastAPI backend, browser dashboard, authenticated Kodi service agent, device inventory, command queue, add-on controls, media-source management, repository inventory/refresh and ZIP upload with guided Kodi installation.
+**MVP 0.5.0:** FastAPI backend, browser dashboard, authenticated Kodi service agent, device inventory, command queue, add-on controls, media-source management, repository management, ZIP upload/installation and **remote assistance** (remote control, install from repositories, on-demand screenshots).
 
 ## Start without Docker (recommended for a first local test)
 
@@ -59,7 +59,8 @@ See **[Kodi agent installation and pairing](docs/INSTALL-KODI.md)** for the comp
 - Add-on inventory, enable/disable and on-screen notifications.
 - List, add and remove Kodi media sources (a one-time sources.xml backup is kept).
 - List repository add-ons and request a repository refresh.
-- Upload an add-on ZIP from the dashboard and queue installation on a selected device. Kodi's native installation dialog may require confirmation on the TV.
+- Upload an add-on ZIP from the dashboard and install it on a selected device (unpacked into Kodi's add-ons folder and enabled).
+- **Remote assistance** ([guide](docs/REMOTE-ASSISTANCE.md)): remote control (arrows, OK, back, media keys, text entry), open add-ons, play links, install add-ons from repositories, add repositories from a ZIP URL, and on-demand screenshots shown in the dashboard. Commands arrive within seconds thanks to long polling.
 
 ## Security and deployment
 
