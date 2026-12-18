@@ -7,5 +7,8 @@
     <description lang="en_GB">Reports device status, manages Kodi media sources and receives allow-listed commands from a NANZIOW Manager server.</description>
     <platform>all</platform>
     <license>MIT</license>
+    <assets>
+      <icon>resources/icon.png</icon>
+    </assets>
   </extension>
 </addon>

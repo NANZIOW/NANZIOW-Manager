@@ -1,3 +1,5 @@
+<p align="center"><img src="dashboard/logo.png" alt="NANZIOW Manager" width="160"></p>
+
 # NANZIOW Manager
 
 Remote management for Kodi on Android TV, TV boxes and Fire TV.
